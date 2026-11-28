@@ -379,3 +379,15 @@ def test_auxiliary_ods_rows_keep_original_columns():
     }
     migrated = app.linha_para_ods(row, list(row.keys()))
     assert migrated == row
+
+
+
+def test_mal_title_cleanup_drops_japanese_and_synonym_fields():
+    payload = {
+        "title": "Romanized",
+        "title_english": "English",
+        "title_japanese": "日本語タイトル",
+        "title_synonyms": ["Alias", "Alternate"]
+    }
+    cleaned = app.limpar_titulos_extras_mal(payload)
+    assert cleaned == {"title": "Romanized", "title_english": "English"}
