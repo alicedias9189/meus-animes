@@ -70,3 +70,14 @@ O AniList define `countryOfOrigin` como o país onde a obra foi criada, em códi
 Quando o país não está disponível — inclusive quando o MAL ID não tem correspondência no AniList — o padrão do projeto é `JP / ja`, registrado com `origem_status=pais_japones_assumido_por_padrao_mal`. Assim, a ausência de ficha AniList não deixa mais o idioma pendente automaticamente.
 
 **Importante:** país de criação é um indicador, não uma leitura da faixa de áudio. Para os casos com país confirmado, o idioma provável é inferido por um mapa país → idioma; uma obra com áudio em outro idioma pode exigir correção em `config/overrides.json`. Use os campos `pais_origem`, `idioma_original`, `tipo_animacao_origem` e `origem_status` para revisar exceções.
+
+
+### Detecção por etiqueta quando não há correspondência no AniList
+
+Quando o AniList não fornece o país, o catálogo começa com JP presumido, mas pode substituir essa suposição ao encontrar uma etiqueta explícita da fonte externa:
+
+- `Donghua`, `Chinese Animation` ou `China` → CN / zh / donghua.
+- `Korean Animation` ou `Korea` → KR / ko / animação coreana.
+- Etiquetas explícitas de animação taiwanesa, hong-konguesa, americana, britânica, francesa, alemã, espanhola, italiana, russa, indiana ou brasileira → país correspondente e tipo configurado.
+
+A lista de marcadores fica em `config/taxonomia.json`, em `origem.marcadores_pais`. A origem confirmada pelo AniList prevalece sobre as etiquetas externas. A simples classificação `ONA`, `TV` ou `Movie` não é usada para deduzir país: são formatos, não países de produção.
