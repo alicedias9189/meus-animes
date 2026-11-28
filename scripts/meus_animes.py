@@ -16,7 +16,10 @@ import json
 import os
 import re
 import sqlite3
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -32,7 +35,8 @@ OVERRIDES_PATH = ROOT / "config" / "overrides.json"
 DATA_DIR = ROOT / "dados"
 DB_PATH = DATA_DIR / "cache.sqlite3"
 CATALOG_JSON = DATA_DIR / "catalogo_animes.json"
-CATALOG_CSV = DATA_DIR / "catalogo_animes.csv"
+CATALOG_ODS = DATA_DIR / "catalogo_completo.ods"
+PRINCIPAL_ODS = ROOT / "catalogo_animes.ods"
 SEASONS = ("winter", "spring", "summer", "fall")
 
 ANILIST_QUERY = """query ($malId: Int) {
@@ -47,15 +51,16 @@ ANILIST_QUERY = """query ($malId: Int) {
   }
 }"""
 
-CSV_FIELDS = [
+CATALOG_FIELDS = [
     "mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues",
     "titulos_alternativos", "titulo_japones", "tipo", "episodios", "status",
     "data_inicio", "data_fim", "ano_temporada", "temporada", "generos_mal",
     "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist",
     "categorias_externas", "idioma_original", "pais_origem", "classificacao_etaria",
     "genero_personagem", "personagem_referencia", "url_mal", "url_anilist",
-    "motivos_revisao", "motivos_exclusao", "classificacao", "anilist_status",
-    "tipo_animacao_origem", "origem_status"
+    "motivos_revisao", "motivos_exclusao", "classificacao", "pastas_aprovadas",
+    "anilist_status", "tipo_animacao_origem", "origem_status", "origem_etiqueta_detectada",
+    "categorias_desejadas_encontradas", "racas_encontradas"
 ]
 
 
@@ -417,23 +422,112 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
     }
 
 
-def ler_csv(path: Path) -> list[dict[str, str]]:
+def comando_libreoffice() -> str:
+    binary = shutil.which("libreoffice") or shutil.which("soffice")
+    if not binary:
+        raise RuntimeError(
+            "LibreOffice não foi encontrado. Instale com: sudo apt install libreoffice-calc"
+        )
+    return binary
+
+
+def ods_para_csv_temporario(path: Path, temp_dir: Path) -> Path:
+    """Converte a primeira planilha ODS para CSV temporário apenas para leitura."""
+    result = subprocess.run(
+        [
+            comando_libreoffice(), "--headless", "--convert-to",
+            "csv:Text - txt - csv (StarCalc):44,34,76,1",
+            "--outdir", str(temp_dir), str(path)
+        ],
+        capture_output=True, text=True, timeout=120
+    )
+    output = temp_dir / f"{path.stem}.csv"
+    if result.returncode != 0 or not output.exists():
+        raise RuntimeError(
+            f"Não foi possível ler {path.name} como ODS. "
+            f"Detalhes: {(result.stderr or result.stdout).strip()}"
+        )
+    return output
+
+
+def ler_csv_legado(path: Path) -> list[dict[str, str]]:
+    """Leitor temporário apenas para migrar planilhas antigas para ODS."""
     if not path.exists():
         return []
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
 
 
-def carregar_enriquecimentos():
+def valor_para_planilha(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool):
+        return "Sim" if value else "Não"
+    return str(value)
+
+
+def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | None = None) -> None:
+    """Gera uma planilha ODS. CSV é usado somente em pasta temporária e descartado."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if fields is None:
+        fields = list(rows[0].keys()) if rows else list(CATALOG_FIELDS)
+    fields = list(fields)
+    with tempfile.TemporaryDirectory(prefix="meus_animes_ods_write_") as tmp:
+        temp_root = Path(tmp)
+        source_dir = temp_root / "source"
+        output_dir = temp_root / "output"
+        source_dir.mkdir()
+        output_dir.mkdir()
+        csv_path = source_dir / f"{path.stem}.csv"
+        with csv_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({key: valor_para_planilha(row.get(key)) for key in fields})
+        result = subprocess.run(
+            [
+                comando_libreoffice(), "--headless", "--convert-to", "ods:calc8",
+                "--outdir", str(output_dir), str(csv_path)
+            ],
+            capture_output=True, text=True, timeout=180
+        )
+        generated = output_dir / f"{path.stem}.ods"
+        if result.returncode != 0 or not generated.exists():
+            raise RuntimeError(
+                f"Não foi possível gerar {path.name}. "
+                f"Detalhes: {(result.stderr or result.stdout).strip()}"
+            )
+        shutil.copy2(generated, path)
+
+
+def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dict[str, str]]:
+    if path_ods.exists():
+        with tempfile.TemporaryDirectory(prefix="meus_animes_ods_read_") as tmp:
+            csv_path = ods_para_csv_temporario(path_ods, Path(tmp))
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                return list(csv.DictReader(f))
+
+    # Migração automática dos CSVs antigos: cria ODS e continua usando o novo formato.
+    if csv_legado and csv_legado.exists():
+        rows = ler_csv_legado(csv_legado)
+        exportar_ods(path_ods, rows, list(rows[0].keys()) if rows else [])
+        print(f"[MIGRAÇÃO] {csv_legado.name} -> {path_ods.name}")
+        return rows
+    return []
+
+
+def carregar_enriquecimentos():def carregar_enriquecimentos():
     titulos: dict[int, str] = {}
-    for row in ler_csv(DATA_DIR / "titulos_portugues.csv"):
+    for row in ler_planilha_ods(DATA_DIR / "titulos_portugues.ods", DATA_DIR / "titulos_portugues.csv"):
         try:
             if row.get("titulo_portugues", "").strip():
                 titulos[int(row["mal_id"])] = row["titulo_portugues"].strip()
         except (ValueError, KeyError):
             pass
     externas: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    for row in ler_csv(DATA_DIR / "categorias_externas.csv"):
+    for row in ler_planilha_ods(DATA_DIR / "categorias_externas.ods", DATA_DIR / "categorias_externas.csv"):
         try:
             mid = int(row["mal_id"])
             row["categorias_lista"] = [x.strip() for x in (row.get("categorias") or "").split(";") if x.strip()]
@@ -441,7 +535,7 @@ def carregar_enriquecimentos():
         except (ValueError, KeyError):
             pass
     genders: dict[Any, dict[str, str]] = {}
-    for row in ler_csv(DATA_DIR / "genero_personagem.csv"):
+    for row in ler_planilha_ods(DATA_DIR / "genero_personagem.ods", DATA_DIR / "genero_personagem.csv"):
         try:
             if row.get("mal_id", "").strip():
                 genders[int(row["mal_id"])] = row
@@ -505,25 +599,13 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
             save_json(CATALOG_JSON, catalog)
             print(f"[PROGRESSO] {index}/{len(ids)}")
     save_json(CATALOG_JSON, catalog)
-    exportar_csv(catalog, CATALOG_CSV)
+    exportar_ods(CATALOG_ODS, catalog, CATALOG_FIELDS)
     con.close()
     print(f"[OK] Catálogo salvo: {len(catalog)} obras.")
     return catalog
 
 
-def exportar_csv(rows: list[dict[str, Any]], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            out = dict(row)
-            for key in ("titulos_alternativos", "generos_mal", "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist", "categorias_externas", "motivos_revisao", "motivos_exclusao"):
-                out[key] = json.dumps(out.get(key, []), ensure_ascii=False) if isinstance(out.get(key), (list, dict)) else out.get(key, "")
-            writer.writerow(out)
-
-
-def todas_categorias(anime: dict[str, Any]) -> list[str]:
+def todas_categorias(def todas_categorias(anime: dict[str, Any]) -> list[str]:
     result = []
     for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
         for value in anime.get(field, []) or []:
@@ -678,34 +760,12 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     return anime
 
 
-def escrever_lista_csv(path: Path, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues", "genero_personagem", "classificacao", "genero_principal_estimado", "generos_mal", "temas_mal", "data_inicio", "status", "pais_origem", "idioma_original", "tipo_animacao_origem", "origem_status", "url_mal"]
-    with path.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader()
-        for anime in rows:
-            writer.writerow({
-                "mal_id": anime.get("mal_id"),
-                "titulo_romanizado": anime.get("titulo_romanizado"),
-                "titulo_ingles": anime.get("titulo_ingles"),
-                "titulo_portugues": anime.get("titulo_portugues"),
-                "genero_personagem": anime.get("genero_personagem"),
-                "classificacao": anime.get("classificacao"),
-                "genero_principal_estimado": anime.get("genero_principal_estimado"),
-                "generos_mal": "; ".join(anime.get("generos_mal", []) or []),
-                "temas_mal": "; ".join(anime.get("temas_mal", []) or []),
-                "data_inicio": anime.get("data_inicio"),
-                "status": anime.get("status"),
-                "pais_origem": anime.get("pais_origem"),
-                "idioma_original": anime.get("idioma_original"),
-                "tipo_animacao_origem": anime.get("tipo_animacao_origem"),
-                "origem_status": anime.get("origem_status"),
-                "url_mal": anime.get("url_mal"),
-            })
+def escrever_lista_ods(path: Path, rows: list[dict[str, Any]]) -> None:
+    """As listas de todas as pastas compartilham exatamente as mesmas colunas."""
+    exportar_ods(path, rows, CATALOG_FIELDS)
 
 
-def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
+def gerar_relatorio_extras(def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     known = set(normalizar(x) for x in cfg["classificacao"].get("generos_principais", []))
     known.update(normalizar(x) for x in cfg["classificacao"].get("temas_desejados", []))
     for group in cfg["classificacao"].get("racas_isoladas", {}).values():
@@ -730,11 +790,19 @@ def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) ->
                     counts[key] += 1
                     examples[key].add(str(ext.get("fonte") or "Fonte externa"))
 
-    with (DATA_DIR / "relatorio_categorias_extras.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["categoria_nova", "familia", "quantidade_ocorrencias", "animes_ou_fontes_exemplo"])
-        for (name, typ), count in sorted(counts.items(), key=lambda x: (-x[1], x[0][0].lower())):
-            writer.writerow([name, typ, count, " | ".join(sorted(x for x in examples[(name, typ)] if x)[:8])])
+    report_rows = []
+    for (name, typ), count in sorted(counts.items(), key=lambda x: (-x[1], x[0][0].lower())):
+        report_rows.append({
+            "categoria_nova": name,
+            "familia": typ,
+            "quantidade_ocorrencias": count,
+            "animes_ou_fontes_exemplo": " | ".join(sorted(x for x in examples[(name, typ)] if x)[:8])
+        })
+    exportar_ods(
+        DATA_DIR / "relatorio_categorias_extras.ods",
+        report_rows,
+        ["categoria_nova", "familia", "quantidade_ocorrencias", "animes_ou_fontes_exemplo"]
+    )
     with (DATA_DIR / "relatorio_categorias_extras.md").open("w", encoding="utf-8") as f:
         f.write("# Categorias extras encontradas\n\n")
         f.write("Tags de AniList e categorias de fontes externas ainda não contempladas na taxonomia. Revise antes de adicioná-las.\n\n")
