@@ -265,3 +265,10 @@ def test_non_primary_race_title_does_not_enter_main_folder():
 def test_phrase_matching_does_not_match_inside_unrelated_words():
     assert app.tem_termo(["Barakamon"], ["Bara"]) == []
     assert app.tem_termo(["Gei Comi / Bara"], ["Bara"]) == ["Gei Comi / Bara"]
+
+
+
+def test_romantic_comedy_is_excluded_even_when_romance_is_primary():
+    result = app.avaliar_anime(make_anime(genres=["Romantic Comedy", "Fantasy"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert result["pastas_aprovadas"] == []
