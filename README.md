@@ -1,5 +1,71 @@
 # Meus Animes
 
-Catálogo pessoal de animes por temporada MyAnimeList, enriquecido com AniList e classificado por regras personalizáveis.
+Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 2010, enriquecer fichas com dados do AniList e separar títulos pelas regras configuradas.
 
-Consulte `docs_categoria_fontes.md` para o levantamento inicial das categorias e `scripts/meus_animes.py` para coleta e classificação.
+## Fontes
+
+- Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
+- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. CN/TW/HK são tratados como indicador de idioma original chinês. Isso não é leitura direta da faixa de áudio.
+- Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelo arquivo CSV de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
+- Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
+
+Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Documentação: https://api.tenrai.org/documentation e https://api.tenrai.org/faq.
+
+## Instalação no Ubuntu
+
+    git clone https://github.com/alicedias9189/meus-animes.git
+    cd meus-animes
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
+
+## Coleta
+
+Teste uma temporada:
+
+    python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2010 --temporadas fall
+
+Coleta de 2010 até 2026:
+
+    python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
+
+O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. A primeira coleta completa pode demorar: são consultados os detalhes do MAL e o AniList por título. Não execute várias instâncias ao mesmo tempo.
+
+Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-detalhes-mal usa apenas a ficha da listagem sazonal.
+
+## Classificação e pastas
+
+    python scripts/meus_animes.py classificar
+
+O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; casos sem país de origem confirmado vão para Revisar_idioma. Cada pasta contém animes.csv.
+
+O CSV de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
+
+## Regras iniciais
+
+1. Excluir horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto, yaoi/BL, yuri/GL, incesto, comédia em qualquer posição dos gêneros, escolar e kids/kodomo.
+2. Romance como primeiro gênero MAL (ou override) vai para Romance. Romance secundário é excluído por padrão.
+3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
+4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
+5. Principal aceita ação, fantasia, aventura, magia, isekai, superpoderes, shounen, artes marciais e alquimia. Alquimia não vale sozinha como categoria principal.
+6. CN/TW/HK são excluídos como idioma chinês. Por padrão, títulos sem país confirmado não entram nas pastas até revisão.
+7. Shounen é demografia; Dungeon e Reencarnação são temas. Os campos ficam separados.
+8. O primeiro gênero MAL é apenas uma aproximação de categoria principal; corrija casos ambíguos no arquivo de overrides.
+
+## Ajustes manuais
+
+- Títulos em português: dados/titulos_portugues.csv
+- Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.csv; separe várias etiquetas com ponto e vírgula.
+- Gênero do personagem central: dados/genero_personagem.csv; aceita MAL ID ou título romanizado.
+- Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
+
+## Arquivos gerados
+
+- dados/catalogo_animes.json e catalogo_animes.csv: catálogo completo.
+- dados/excluidos.csv: obras excluídas e motivos.
+- dados/fora_do_escopo.csv: obras sem categoria desejada.
+- dados/revisar_genero.csv e revisar_idioma.csv: casos pendentes.
+- dados/relatorio_categorias_extras.md/.csv: novas categorias detectadas.
+- biblioteca/: listas separadas por gênero do protagonista e categoria.
+
+O cache e os catálogos gerados permanecem locais e não são versionados no GitHub.
