@@ -936,6 +936,7 @@ def classificar(cfg: dict[str, Any]) -> None:
     principal_rows = [
         anime for anime in evaluated
         if anime.get("classificacao") != "Excluido"
+        and anime.get("genero_personagem") in {"Homem", "Mulher"}
         and "Principal" in (anime.get("pastas_aprovadas") or [])
     ]
     exportar_ods(PRINCIPAL_ODS, principal_rows, CATALOG_FIELDS)
