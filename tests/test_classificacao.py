@@ -391,3 +391,14 @@ def test_mal_title_cleanup_drops_japanese_and_synonym_fields():
     }
     cleaned = app.limpar_titulos_extras_mal(payload)
     assert cleaned == {"title": "Romanized", "title_english": "English"}
+
+
+
+def test_private_classification_columns_are_not_exported_to_ods():
+    forbidden = {
+        "mal_id", "id_mal", "personagem_referencia", "genero_personagem",
+        "url_mal", "url_anilist", "motivos_revisao", "motivos_exclusao",
+        "classificacao", "pastas_aprovadas", "genero_referencia",
+        "racas_encontradas", "tags_anilist", "temporada"
+    }
+    assert forbidden.isdisjoint(set(app.ODS_FIELDS))
