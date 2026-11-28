@@ -37,13 +37,14 @@ DB_PATH = DATA_DIR / "cache.sqlite3"
 CATALOG_JSON = DATA_DIR / "catalogo_animes.json"
 CATALOG_ODS = DATA_DIR / "catalogo_completo.ods"
 PRINCIPAL_ODS = ROOT / "catalogo_animes.ods"
+ODS_PENDENTES_FORMATACAO: list[Path] = []
 SEASONS = ("winter", "spring", "summer", "fall")
 
 ANILIST_QUERY = """query ($malId: Int) {
   Media(idMal: $malId, type: ANIME) {
     id idMal
-    title { romaji english native }
-    synonyms genres
+    title { romaji english }
+    genres
     tags { name category rank isAdult }
     countryOfOrigin format status
     startDate { year month day }
@@ -51,16 +52,24 @@ ANILIST_QUERY = """query ($malId: Int) {
   }
 }"""
 
-CATALOG_FIELDS = [
-    "mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues",
-    "titulos_alternativos", "titulo_japones", "tipo", "episodios", "status",
-    "data_inicio", "data_fim", "ano_temporada", "temporada", "generos_mal",
-    "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist",
-    "categorias_externas", "idioma_original", "pais_origem", "classificacao_etaria",
-    "genero_personagem", "personagem_referencia", "url_mal", "url_anilist",
-    "motivos_revisao", "motivos_exclusao", "classificacao", "pastas_aprovadas",
-    "anilist_status", "tipo_animacao_origem", "origem_status", "origem_etiqueta_detectada",
-    "categorias_desejadas_encontradas", "racas_encontradas"
+ODS_FIELDS = [
+    "titulo_romanizado",
+    "titulo_ingles",
+    "categorias",
+    "generos",
+    "tema_mal",
+    "demografia_mal",
+    "ano_temporada",
+    "tipo",
+    "episodios",
+    "status",
+    "data_inicio",
+    "data_fim",
+    "classificacao_etaria",
+    "idioma_original",
+    "pais_origem",
+    "tipo_animacao_origem",
+    "origem_status"
 ]
 
 
@@ -361,13 +370,8 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
     genres = texto_lista(mal.get("genres"))
     themes = texto_lista(mal.get("themes"))
     demographics = texto_lista(mal.get("demographics"))
-    alt_titles = texto_lista(mal.get("title_synonyms"))
-    for title in (ani or {}).get("synonyms", []) or []:
-        if isinstance(title, str) and title.strip() and title not in alt_titles:
-            alt_titles.append(title.strip())
     title = str(mal.get("title") or ani_title.get("romaji") or "").strip()
     title_english = str(mal.get("title_english") or ani_title.get("english") or "").strip()
-    title_japanese = str(mal.get("title_japanese") or ani_title.get("native") or "").strip()
     origem_cfg = (cfg or {}).get("origem", {})
     country = str((ani or {}).get("countryOfOrigin") or "").upper()
     if country:
@@ -387,9 +391,6 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
         "mal_id": mal_id,
         "titulo_romanizado": title,
         "titulo_ingles": title_english,
-        "titulo_portugues": "",
-        "titulos_alternativos": alt_titles,
-        "titulo_japones": title_japanese,
         "tipo": str(mal.get("type") or (ani or {}).get("format") or ""),
         "episodios": mal.get("episodes"),
         "status": str(mal.get("status") or (ani or {}).get("status") or ""),
@@ -461,6 +462,52 @@ def ler_csv_legado(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def juntar_valores(values: Any) -> str:
+    if not isinstance(values, list):
+        return str(values or "")
+    return "; ".join(str(value) for value in values if value)
+
+
+def generos_por_fonte(anime: dict[str, Any]) -> str:
+    partes = []
+    mal = juntar_valores(anime.get("generos_mal", []))
+    ani = juntar_valores(anime.get("generos_anilist", []))
+    if mal:
+        partes.append(f"MAL: {mal}")
+    if ani:
+        partes.append(f"AniList: {ani}")
+    return " | ".join(partes)
+
+
+def linha_para_ods(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
+    """Aplica nomes curtos, junções e ordem amigável sem alterar o JSON interno."""
+    if "titulo_romanizado" not in row and "generos_mal" not in row and "mal_id" not in row:
+        return {key: row.get(key) for key in fields}
+    year = row.get("ano_temporada", "")
+    season = str(row.get("temporada") or "").strip().lower()
+    year_season = f"{year} {season}" if year and season else str(year or "")
+    values = {
+        "titulo_romanizado": row.get("titulo_romanizado", ""),
+        "titulo_ingles": row.get("titulo_ingles", ""),
+        "categorias": row.get("categorias_desejadas_encontradas", []),
+        "generos": generos_por_fonte(row),
+        "tema_mal": row.get("temas_mal", []),
+        "demografia_mal": row.get("demografia_mal", []),
+        "ano_temporada": year_season,
+        "tipo": row.get("tipo", ""),
+        "episodios": row.get("episodios", ""),
+        "status": row.get("status", ""),
+        "data_inicio": row.get("data_inicio", ""),
+        "data_fim": row.get("data_fim", ""),
+        "classificacao_etaria": row.get("classificacao_etaria", ""),
+        "idioma_original": row.get("idioma_original", ""),
+        "pais_origem": row.get("pais_origem", ""),
+        "tipo_animacao_origem": row.get("tipo_animacao_origem", ""),
+        "origem_status": row.get("origem_status", "")
+    }
+    return {key: values.get(key, row.get(key)) for key in fields}
+
+
 def valor_para_planilha(value: Any) -> str:
     if value is None:
         return ""
@@ -475,7 +522,7 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
     """Gera uma planilha ODS. CSV é usado somente em pasta temporária e descartado."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if fields is None:
-        fields = list(rows[0].keys()) if rows else list(CATALOG_FIELDS)
+        fields = list(rows[0].keys()) if rows else list(ODS_FIELDS)
     fields = list(fields)
     with tempfile.TemporaryDirectory(prefix="meus_animes_ods_write_") as tmp:
         temp_root = Path(tmp)
@@ -488,7 +535,7 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
             writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
             writer.writeheader()
             for row in rows:
-                writer.writerow({key: valor_para_planilha(row.get(key)) for key in fields})
+                writer.writerow({key: valor_para_planilha(value) for key, value in linha_para_ods(row, fields).items()})
         profile = temp_root / "lo_profile"
         profile.mkdir()
         result = subprocess.run(
@@ -506,6 +553,7 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
                 f"Detalhes: {(result.stderr or result.stdout).strip()}"
             )
         shutil.copy2(generated, path)
+        ODS_PENDENTES_FORMATACAO.append(path.resolve())
 
 
 def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dict[str, str]]:
@@ -527,13 +575,6 @@ def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dic
 
 
 def carregar_enriquecimentos():
-    titulos: dict[int, str] = {}
-    for row in ler_planilha_ods(DATA_DIR / "titulos_portugues.ods", DATA_DIR / "titulos_portugues.csv"):
-        try:
-            if row.get("titulo_portugues", "").strip():
-                titulos[int(row["mal_id"])] = row["titulo_portugues"].strip()
-        except (ValueError, KeyError):
-            pass
     externas: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for row in ler_planilha_ods(DATA_DIR / "categorias_externas.ods", DATA_DIR / "categorias_externas.csv"):
         try:
@@ -542,6 +583,7 @@ def carregar_enriquecimentos():
             externas[mid].append(row)
         except (ValueError, KeyError):
             pass
+
     genders: dict[Any, dict[str, str]] = {}
     for row in ler_planilha_ods(DATA_DIR / "genero_personagem.ods", DATA_DIR / "genero_personagem.csv"):
         try:
@@ -551,7 +593,7 @@ def carregar_enriquecimentos():
                 genders["titulo:" + chave_titulo(row["titulo_romanizado"])] = row
         except (ValueError, KeyError):
             pass
-    return titulos, externas, genders
+    return externas, genders
 
 
 def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -577,7 +619,7 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
                     item["_season"] = season
                     raw_by_id[mid] = item
             print(f"         {len(items)} itens; {len(raw_by_id)} IDs únicos")
-    titulos_pt, externas, genders = carregar_enriquecimentos()
+    externas, genders = carregar_enriquecimentos()
     overrides = load_json(OVERRIDES_PATH, {})
     catalog: list[dict[str, Any]] = []
     ids = sorted(raw_by_id)
@@ -593,7 +635,6 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
         anime = normalizar_anime(mal_detail, ani, int(item["_season_year"]), str(item["_season"]), cfg)
         if not anime.get("titulo_romanizado"):
             anime["titulo_romanizado"] = str(item.get("title") or f"MAL {mid}")
-        anime["titulo_portugues"] = titulos_pt.get(mid, "")
         anime["categorias_externas"] = externas.get(mid, [])
         aplicar_origem_por_etiquetas(anime, cfg)
         manual_gender = genders.get(mid) or genders.get("titulo:" + chave_titulo(anime["titulo_romanizado"])) or {}
@@ -607,7 +648,8 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
             save_json(CATALOG_JSON, catalog)
             print(f"[PROGRESSO] {index}/{len(ids)}")
     save_json(CATALOG_JSON, catalog)
-    exportar_ods(CATALOG_ODS, catalog, CATALOG_FIELDS)
+    exportar_ods(CATALOG_ODS, catalog, ODS_FIELDS)
+    formatar_planilhas_pendentes()
     con.close()
     print(f"[OK] Catálogo salvo: {len(catalog)} obras.")
     return catalog
@@ -705,9 +747,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     excluded_ids = {int(x) for x in rules.get("excluir_mal_ids", []) if str(x).isdigit()}
     title_candidates = [
         anime.get("titulo_romanizado", ""),
-        anime.get("titulo_ingles", ""),
-        anime.get("titulo_portugues", ""),
-        *(anime.get("titulos_alternativos", []) or [])
+        anime.get("titulo_ingles", "")
     ]
     excluded_titles = rules.get("excluir_titulos", [])
     if int(anime.get("mal_id") or 0) in excluded_ids:
@@ -806,7 +846,29 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
 
 def escrever_lista_ods(path: Path, rows: list[dict[str, Any]]) -> None:
     """As listas de todas as pastas compartilham exatamente as mesmas colunas."""
-    exportar_ods(path, rows, CATALOG_FIELDS)
+    exportar_ods(path, rows, ODS_FIELDS)
+
+
+def formatar_planilhas_pendentes() -> None:
+    """Centraliza todas as células ODS geradas nesta execução em um único LibreOffice."""
+    if not ODS_PENDENTES_FORMATACAO:
+        return
+    helper = ROOT / "scripts" / "formatar_ods.py"
+    system_python = Path("/usr/bin/python3")
+    if not system_python.exists():
+        raise RuntimeError(
+            "O Python do sistema não foi encontrado. Instale python3-uno com: "
+            "sudo apt install python3-uno"
+        )
+    command = [str(system_python), str(helper), *[str(path) for path in ODS_PENDENTES_FORMATACAO]]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Não foi possível aplicar alinhamento central às planilhas ODS. "
+            "Confira python3-uno (sudo apt install python3-uno). "
+            f"Detalhes: {(result.stderr or result.stdout).strip()}"
+        )
+    ODS_PENDENTES_FORMATACAO.clear()
 
 
 def arquivar_saidas_csv_legadas() -> None:
@@ -885,15 +947,17 @@ def classificar(cfg: dict[str, Any]) -> None:
         raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
     animes = load_json(CATALOG_JSON, [])
     overrides = load_json(OVERRIDES_PATH, {})
-    title_map, external_map, gender_map = carregar_enriquecimentos()
+    external_map, gender_map = carregar_enriquecimentos()
     evaluated = []
     for anime in animes:
         mid = int(anime.get("mal_id") or 0)
         anime["override"] = {**(overrides.get(str(mid), {}) or {})}
-        if mid in title_map:
-            anime["titulo_portugues"] = title_map[mid]
         if mid in external_map:
             anime["categorias_externas"] = external_map[mid]
+        # Remove campos de títulos adicionais dos catálogos JSON antigos.
+        anime.pop("titulo_portugues", None)
+        anime.pop("titulos_alternativos", None)
+        anime.pop("titulo_japones", None)
         aplicar_origem_por_etiquetas(anime, cfg)
         manual_gender = gender_map.get(mid) or gender_map.get("titulo:" + chave_titulo(anime.get("titulo_romanizado", "")))
         if manual_gender and manual_gender.get("genero_personagem"):
@@ -939,22 +1003,23 @@ def classificar(cfg: dict[str, Any]) -> None:
         and anime.get("genero_personagem") in {"Homem", "Mulher"}
         and "Principal" in (anime.get("pastas_aprovadas") or [])
     ]
-    exportar_ods(PRINCIPAL_ODS, principal_rows, CATALOG_FIELDS)
+    exportar_ods(PRINCIPAL_ODS, principal_rows, ODS_FIELDS)
 
     # O catálogo completo fica separado do arquivo principal aprovado.
-    exportar_ods(CATALOG_ODS, evaluated, CATALOG_FIELDS)
+    exportar_ods(CATALOG_ODS, evaluated, ODS_FIELDS)
 
     for gender in ["Homem", "Mulher"]:
         for sub in subfolders:
             escrever_lista_ods(root / gender / sub / "animes.ods", groups.get(f"{gender}/{sub}", []))
     escrever_lista_ods(root / "Revisar_genero" / "animes.ods", gender_review)
     escrever_lista_ods(root / "Revisar_idioma" / "animes.ods", lang_review)
-    exportar_ods(DATA_DIR / "excluidos.ods", excluded, CATALOG_FIELDS)
-    exportar_ods(DATA_DIR / "fora_do_escopo.ods", out_scope, CATALOG_FIELDS)
-    exportar_ods(DATA_DIR / "revisar_genero.ods", gender_review, CATALOG_FIELDS)
-    exportar_ods(DATA_DIR / "revisar_idioma.ods", lang_review, CATALOG_FIELDS)
+    exportar_ods(DATA_DIR / "excluidos.ods", excluded, ODS_FIELDS)
+    exportar_ods(DATA_DIR / "fora_do_escopo.ods", out_scope, ODS_FIELDS)
+    exportar_ods(DATA_DIR / "revisar_genero.ods", gender_review, ODS_FIELDS)
+    exportar_ods(DATA_DIR / "revisar_idioma.ods", lang_review, ODS_FIELDS)
     gerar_relatorio_extras(evaluated, cfg)
     save_json(CATALOG_JSON, evaluated)
+    formatar_planilhas_pendentes()
     arquivar_saidas_csv_legadas()
 
     print(f"Obras analisadas: {len(evaluated)}")
