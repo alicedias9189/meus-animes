@@ -364,3 +364,18 @@ def test_anilist_query_and_normalized_record_do_not_collect_extra_titles():
     assert "titulo_portugues" not in anime
     assert "titulos_alternativos" not in anime
     assert "titulo_japones" not in anime
+
+
+
+def test_auxiliary_ods_rows_keep_original_columns():
+    row = {
+        "mal_id": "456",
+        "titulo": "Donghua example",
+        "fonte": "site externo",
+        "categorias": "Donghua; Fantasia",
+        "tipo": "origem",
+        "url": "https://example.com",
+        "observacoes": ""
+    }
+    migrated = app.linha_para_ods(row, list(row.keys()))
+    assert migrated == row
