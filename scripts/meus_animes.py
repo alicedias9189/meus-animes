@@ -481,7 +481,7 @@ def generos_por_fonte(anime: dict[str, Any]) -> str:
 
 def linha_para_ods(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
     """Aplica nomes curtos, junções e ordem amigável sem alterar o JSON interno."""
-    if "titulo_romanizado" not in row and "generos_mal" not in row and "mal_id" not in row:
+    if "generos_mal" not in row and "categorias_desejadas_encontradas" not in row:
         return {key: row.get(key) for key in fields}
     year = row.get("ano_temporada", "")
     season = str(row.get("temporada") or "").strip().lower()
