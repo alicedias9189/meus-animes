@@ -54,7 +54,8 @@ CSV_FIELDS = [
     "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist",
     "categorias_externas", "idioma_original", "pais_origem", "classificacao_etaria",
     "genero_personagem", "personagem_referencia", "url_mal", "url_anilist",
-    "motivos_revisao", "motivos_exclusao", "classificacao", "anilist_status"
+    "motivos_revisao", "motivos_exclusao", "classificacao", "anilist_status",
+    "tipo_animacao_origem", "origem_status"
 ]
 
 
@@ -293,18 +294,30 @@ def enriquecer_anilist(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> 
     return None
 
 
-def idioma_por_pais(pais: str) -> str:
+def idioma_por_pais(pais: str, cfg: dict[str, Any] | None = None) -> str:
+    """Infere o idioma provável a partir do país de produção.
+
+    País de origem e faixa de áudio não são exatamente a mesma coisa; este
+    campo é uma inferência para organizar o catálogo, não uma verificação do áudio.
+    """
     pais = (pais or "").upper()
-    if pais == "JP":
-        return "ja"
-    if pais in {"CN", "TW", "HK"}:
-        return "zh"
-    if pais == "KR":
-        return "ko"
+    origem_cfg = (cfg or {}).get("origem", {})
+    mapping = origem_cfg.get("idioma_por_pais", {})
+    if pais in mapping:
+        return str(mapping[pais])
     return "unknown"
 
 
-def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_year: int, season: str) -> dict[str, Any]:
+def tipo_animacao_por_pais(pais: str, cfg: dict[str, Any] | None = None) -> str:
+    pais = (pais or "").upper()
+    origem_cfg = (cfg or {}).get("origem", {})
+    mapping = origem_cfg.get("tipo_animacao_por_pais", {})
+    if pais in mapping:
+        return str(mapping[pais])
+    return f"animacao_de_outro_pais:{pais}" if pais else "anime_japones_presumido"
+
+
+def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_year: int, season: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     mal_id = item_id(mal) or item_id(mal.get("data", {}))
     mal = mal.get("data", mal) if isinstance(mal.get("data"), dict) else mal
     anilist_not_found = bool(ani and ani.get("__not_found__"))
@@ -322,7 +335,21 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
     title = str(mal.get("title") or ani_title.get("romaji") or "").strip()
     title_english = str(mal.get("title_english") or ani_title.get("english") or "").strip()
     title_japanese = str(mal.get("title_japanese") or ani_title.get("native") or "").strip()
+    origem_cfg = (cfg or {}).get("origem", {})
     country = str((ani or {}).get("countryOfOrigin") or "").upper()
+    if country:
+        language = idioma_por_pais(country, cfg)
+        production_type = tipo_animacao_por_pais(country, cfg)
+        origin_status = "pais_confirmado_anilist"
+    else:
+        # Regra do catálogo: obras sazonais do MAL são japonesas por padrão,
+        # exceto quando uma fonte identifica outro país ou o usuário corrige.
+        country = str(origem_cfg.get("pais_padrao_sem_correspondencia", "JP")).upper()
+        language = str(origem_cfg.get("idioma_padrao_sem_correspondencia", "ja"))
+        production_type = tipo_animacao_por_pais(country, cfg)
+        if production_type == "anime_japones":
+            production_type = "anime_japones_presumido"
+        origin_status = "pais_japones_assumido_por_padrao_mal"
     return {
         "mal_id": mal_id,
         "titulo_romanizado": title,
@@ -346,8 +373,10 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
             for t in (ani or {}).get("tags", []) if isinstance(t, dict) and t.get("name")
         ],
         "categorias_externas": [],
-        "idioma_original": idioma_por_pais(country),
+        "idioma_original": language,
         "pais_origem": country,
+        "tipo_animacao_origem": production_type,
+        "origem_status": origin_status,
         "classificacao_etaria": str(mal.get("rating") or "").strip(),
         "genero_personagem": "",
         "personagem_referencia": "",
@@ -431,7 +460,7 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
             except Exception as exc:
                 print(f"[AVISO] Detalhes MAL {mid}: {exc}", file=sys.stderr)
         ani = enriquecer_anilist(api, con, mid) if args.anilist and cfg["coleta"].get("enriquecer_anilist", True) else None
-        anime = normalizar_anime(mal_detail, ani, int(item["_season_year"]), str(item["_season"]))
+        anime = normalizar_anime(mal_detail, ani, int(item["_season_year"]), str(item["_season"]), cfg)
         if not anime.get("titulo_romanizado"):
             anime["titulo_romanizado"] = str(item.get("title") or f"MAL {mid}")
         anime["titulo_portugues"] = titulos_pt.get(mid, "")
@@ -440,8 +469,8 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
         anime["genero_personagem"] = manual_gender.get("genero_personagem", "")
         anime["personagem_referencia"] = manual_gender.get("personagem", "")
         anime["override"] = overrides.get(str(mid), {})
-        if not anime["pais_origem"]:
-            anime["motivos_revisao"].append("idioma_origem_nao_verificado")
+        if anime["idioma_original"] == "unknown":
+            anime["motivos_revisao"].append("idioma_do_pais_de_origem_nao_mapeado")
         catalog.append(anime)
         if index % 50 == 0 or index == len(ids):
             save_json(CATALOG_JSON, catalog)
@@ -531,6 +560,16 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     if override.get("incluir") is True or override.get("include") is True:
         excluded = []
 
+    manual_country = str(override.get("pais_origem") or "").upper()
+    if manual_country:
+        anime["pais_origem"] = manual_country
+        anime["idioma_original"] = override.get("idioma_original") or idioma_por_pais(manual_country, cfg)
+        anime["tipo_animacao_origem"] = tipo_animacao_por_pais(manual_country, cfg)
+        anime["origem_status"] = "pais_corrigido_manualmente"
+    elif override.get("idioma_original"):
+        anime["idioma_original"] = str(override["idioma_original"]).lower()
+        anime["origem_status"] = "idioma_corrigido_manualmente"
+
     language = str(override.get("idioma_original") or anime.get("idioma_original") or "unknown").lower()
     if language in rules.get("excluir_idiomas_originais", ["zh"]):
         excluded.append("audio_original_chines")
@@ -612,7 +651,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
 
 def escrever_lista_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues", "genero_personagem", "classificacao", "genero_principal_estimado", "generos_mal", "temas_mal", "data_inicio", "status", "url_mal"]
+    fields = ["mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues", "genero_personagem", "classificacao", "genero_principal_estimado", "generos_mal", "temas_mal", "data_inicio", "status", "pais_origem", "idioma_original", "tipo_animacao_origem", "origem_status", "url_mal"]
     with path.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
@@ -629,6 +668,10 @@ def escrever_lista_csv(path: Path, rows: list[dict[str, Any]]) -> None:
                 "temas_mal": "; ".join(anime.get("temas_mal", []) or []),
                 "data_inicio": anime.get("data_inicio"),
                 "status": anime.get("status"),
+                "pais_origem": anime.get("pais_origem"),
+                "idioma_original": anime.get("idioma_original"),
+                "tipo_animacao_origem": anime.get("tipo_animacao_origem"),
+                "origem_status": anime.get("origem_status"),
                 "url_mal": anime.get("url_mal"),
             })
 
