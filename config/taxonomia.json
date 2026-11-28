@@ -1,0 +1,134 @@
+{
+  "api": {
+    "base_url": "https://api.tenrai.org/v1",
+    "anilist_url": "https://graphql.anilist.co",
+    "timeout_seconds": 30,
+    "retry_attempts": 5,
+    "tenrai_min_interval_seconds": 0.3,
+    "anilist_min_interval_seconds": 1.1
+  },
+  "coleta": {
+    "ano_inicial": 2010,
+    "ano_final": null,
+    "temporadas": [
+      "winter",
+      "spring",
+      "summer",
+      "fall"
+    ],
+    "itens_por_pagina": 100,
+    "enriquecer_anilist": true,
+    "buscar_detalhes_mal": true
+  },
+  "classificacao": {
+    "generos_principais": [
+      "action",
+      "fantasy",
+      "adventure"
+    ],
+    "temas_desejados": [
+      "magic",
+      "isekai",
+      "super power",
+      "super powers",
+      "martial arts",
+      "alchemy",
+      "shounen"
+    ],
+    "romance_genero_principal": "romance",
+    "comedia_excluir_se_aparecer_em_qualquer_genero": true,
+    "romance_secundario_excluir": true,
+    "escolar_excluir_se_aparecer_em_qualquer_categoria": true,
+    "kids_excluir_automaticamente": true,
+    "classificacao_kids_para_revisao": [
+      "pg - children",
+      "pg"
+    ],
+    "excluir_idiomas_originais": [
+      "zh"
+    ],
+    "exigir_idioma_original_verificado": true,
+    "excluir_generos_e_temas": [
+      "horror",
+      "terror",
+      "thriller",
+      "suspense",
+      "gore",
+      "guro",
+      "ecchi",
+      "hentai",
+      "erotica",
+      "erotic",
+      "yaoi",
+      "yuri",
+      "boys love",
+      "boys' love",
+      "girls love",
+      "girls' love",
+      "shounen ai",
+      "shoujo ai",
+      "lgbt",
+      "incest",
+      "incesto",
+      "school",
+      "school life",
+      "escolar",
+      "comedy",
+      "comedia"
+    ],
+    "racas_isoladas": {
+      "Vampiro": [
+        "vampire",
+        "vampires",
+        "vampiro",
+        "vampiros"
+      ],
+      "Lobisomem": [
+        "werewolf",
+        "werewolves",
+        "wolfman",
+        "lobisomem",
+        "lobisomens"
+      ],
+      "Demonio": [
+        "demon",
+        "demons",
+        "demon lord",
+        "demon king",
+        "demonio",
+        "demonios"
+      ]
+    },
+    "categorias_fora_do_escopo": [
+      "mecha",
+      "music",
+      "sports",
+      "game",
+      "school"
+    ]
+  },
+  "pastas": {
+    "generos_personagem": [
+      "Homem",
+      "Mulher"
+    ],
+    "subpastas": [
+      "Principal",
+      "Romance",
+      "Vampiro",
+      "Lobisomem",
+      "Demonio"
+    ],
+    "pasta_genero_indefinido": "Revisar_genero",
+    "pasta_idioma_indefinido": "Revisar_idioma"
+  },
+  "fontes_externas": [
+    "Meus Animes (meusanimes.blog)",
+    "Goyabu (goyabu.io)",
+    "Animes Online CC (animesonlinecc.to)",
+    "AnimesFire",
+    "AnimesOrion",
+    "AniList",
+    "AnimeHunt"
+  ]
+}
