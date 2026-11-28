@@ -10,8 +10,10 @@ Os sites usam rótulos editoriais de navegação, não uma taxonomia uniforme. A
 | [Goyabu](https://goyabu.io/generos) | +18, China, Cotidiano, Crime, Família, Gore, Guerra, Harém, Histórico, Kids, Light Novel, Mitologia, Paródia, Policial, Robô, Sci-Fi, Sem Censura, War, Yaoi, Yuri | China é origem; +18/Sem Censura são classificação; Light Novel é origem da obra. |
 | [Animes Online CC](https://animesonlinecc.to/generos/) | Esporte, Ficção científica, Harém, Histórico, Jogo, Light Novel, Mecha, Militar, Mistério, Musical, Samurai, Seinen, Shoujo, Slice of Life, Sobrenatural, Yaoi, Yuri | Mistura temas, gêneros e demografia. |
 | [Animes Orion](https://animesorion.cc/) | Animação, Action & Adventure, Cinema TV, Documentário, Família, Faroeste, Gourmet, Guerra, Infantil, Mitologia, Ninja, Nudez, Paródia, Premiado, Psicológico, Reencarnação, Sobrevivência, Violência, Talk, War & Politics, Vampiro | Infantil/Kids é demografia; Nudez/Violência são avisos; Premiado é distinção. |
-| AnimesFire | Não consegui confirmar com segurança o domínio atual correspondente ao nome informado. | Não atribuí etiquetas a um domínio presumido. |
+| [AnimeFire](https://animesfire.online/lista-de-generos/) | Adulto, Antropomórfico, Boys Love, Crime, Delinquentes, Espacial, Girls Love, Gourmet, História, Humor Ácido, Isekai, Josei, Mitologia, Pets, Psicológico, Reencarnação, Showbiz, Vampiros | Adulto é classificação; BL/GL são temas de relacionamento; Josei é demografia; Antropomórfico/Pets são características de personagem. |
 | AniList / AnimeHunt | Tags específicas: protagonista masculino/feminino, reencarnação, gerenciamento de reino, dungeon, magia, domar criaturas, swordplay etc. | Tags podem ter relevância percentual e não significam necessariamente tema principal. |
+
+A lista do AnimeFire ainda inclui Ação, Artes Marciais, Aventura, Comédia, Drama, Ecchi, Escolar, Esporte, Fantasia, Harém, Hentai, Mecha, Militar, Mistério, Musical, Romance, Sci-Fi, Seinen, Shounen, Slice of Life, Sobrenatural, Super Poder, Suspense e Terror.
 
 ## Categorias extras encontradas nos favoritos
 
@@ -41,6 +43,8 @@ Os sites usam rótulos editoriais de navegação, não uma taxonomia uniforme. A
 | Comida / Culinária | Preparação de alimentos | Atelier Meister, Level 1 |
 | Crime / Policial | Investigação e atividades criminosas | Atelier Meister |
 
+**Exemplo de conflito com seus filtros:** a listagem pública do AnimeFire apresenta *Tensei Shitara Slime Datta Ken* com Ação e Comédia. Pela sua regra de excluir comédia mesmo como gênero secundário, essa ficha entraria como excluída até uma revisão manual. O mesmo cuidado se aplica a *Kanchigai no Atelier Meister*, que também aparece com Comedy em uma fonte complementar.
+
 ## O que eu adicionaria primeiro
 
 **Filtros secundários:** Reencarnação, Gerenciamento de Reino, Dungeon, Protagonista Overpowered, Domar Criaturas, Política/Intriga, Harém, Medieval, Slow Life/Iyashikei e Crafting/Produção.
@@ -49,11 +53,11 @@ Os sites usam rótulos editoriais de navegação, não uma taxonomia uniforme. A
 
 **Avisos de conteúdo, não gêneros:** escravidão, nudez, violência, bullying, tragédia e conteúdo adulto.
 
-**Não usar como gêneros:** Light Novel (origem), Shounen/Seinen/Shoujo (demografia), China/Donghua (origem), Premiado (distinção), Animação/Cinema TV/Talk (formato).
+**Não usar como gêneros:** Light Novel (origem), Shounen/Seinen/Shoujo/Josei (demografia), China/Donghua (origem), Premiado (distinção), Animação/Cinema TV/Talk (formato).
 
 ## Regras que merecem atenção
 
-- Excluir Comédia em qualquer posição elimina títulos que também podem ter ação/fantasia. Kanchigai no Atelier Meister aparece com Comedy entre os gêneros em fonte complementar; conforme sua regra, deve ser excluído.
+- Excluir Comédia em qualquer posição elimina títulos que também podem ter ação/fantasia.
 - Shounen é demografia, não gênero narrativo; fica como filtro positivo separado.
 - Romance principal vai para pasta própria; romance secundário é excluído pelo padrão inicial.
 - País de origem CN/TW/HK é um indicador para excluir obras chinesas, mas não comprova diretamente a língua da faixa de áudio. Títulos sem país confirmado ficam fora das pastas até revisão.
