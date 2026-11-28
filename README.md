@@ -7,7 +7,7 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 - Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
 - AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. Na ausência de vínculo AniList, etiquetas externas explícitas como Donghua/China, Korean Animation ou French Animation também podem substituir o padrão; a etiqueta detectada e a origem da decisão ficam registradas. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
 - Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelas planilhas ODS de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
-- Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
+- Títulos em português: preencha a planilha ODS de títulos localizados com nomes confirmados. O script não inventa traduções.
 
 Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Documentação: https://api.tenrai.org/documentation e https://api.tenrai.org/faq.
 
@@ -30,7 +30,7 @@ Coleta de 2010 até 2026:
 
     python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
 
-O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. As entradas e saídas de planilhas agora são ODS, geradas e lidas pelo LibreOffice Calc em modo headless. Se os modelos CSV antigos ainda existirem e o ODS correspondente estiver ausente, o programa faz uma migração única para ODS; depois disso passa a ler o ODS. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; o país de origem fica pendente para revisão. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
+O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. As entradas e saídas de planilhas agora são ODS, geradas e lidas pelo LibreOffice Calc em modo headless. Se os modelos CSV antigos ainda existirem e o ODS correspondente estiver ausente, o programa faz uma migração única para ODS; depois disso passa a ler o ODS. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; JP/ja é assumido como padrão, salvo se houver etiqueta explícita de outro país. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
 
 Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-detalhes-mal usa apenas a ficha da listagem sazonal.
 
@@ -38,13 +38,13 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
     python scripts/meus_animes.py classificar
 
-O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.csv.
+O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
 
-O CSV de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
+A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
 ## Regras iniciais
 
-1. Excluir horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto, yaoi/BL, yuri/GL, incesto, comédia em qualquer posição dos gêneros, escolar e kids/kodomo.
+1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto/+18, incesto, comédia em qualquer posição dos gêneros, escolar, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.).
 2. Romance como primeiro gênero MAL (ou override) vai para Romance. Romance secundário é excluído por padrão.
 3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
 4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
