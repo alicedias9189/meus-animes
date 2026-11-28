@@ -30,3 +30,7 @@ dados/revisar_genero.csv
 dados/revisar_idioma.csv
 dados/relatorio_categorias_extras.csv
 biblioteca/**/*.csv
+
+# Modelo de títulos em português descontinuado
+dados/titulos_portugues.csv
+dados/titulos_portugues.ods
