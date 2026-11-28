@@ -113,3 +113,58 @@ def test_anilist_404_negative_result_is_cached():
     assert second == {"__not_found__": True}
     assert api.calls == 1
     con.close()
+
+
+
+def test_missing_anilist_match_defaults_to_japanese_but_marks_assumption():
+    anime = app.normalizar_anime(
+        {"mal_id": 54321, "title": "Obra sem vínculo no AniList"},
+        {"__not_found__": True},
+        2010,
+        "fall",
+        CFG
+    )
+    assert anime["pais_origem"] == "JP"
+    assert anime["idioma_original"] == "ja"
+    assert anime["tipo_animacao_origem"] == "anime_japones_presumido"
+    assert anime["origem_status"] == "pais_japones_assumido_por_padrao_mal"
+    assert anime["anilist_status"] == "nao_encontrado"
+
+
+def test_anilist_china_country_is_identified_as_donghua():
+    anime = app.normalizar_anime(
+        {"mal_id": 54322, "title": "Chinese animation"},
+        {"countryOfOrigin": "CN", "title": {"romaji": "Chinese animation"}},
+        2010,
+        "fall",
+        CFG
+    )
+    assert anime["pais_origem"] == "CN"
+    assert anime["idioma_original"] == "zh"
+    assert anime["tipo_animacao_origem"] == "donghua"
+    assert anime["origem_status"] == "pais_confirmado_anilist"
+
+
+def test_anilist_korea_country_is_not_marked_as_chinese():
+    anime = app.normalizar_anime(
+        {"mal_id": 54323, "title": "Korean animation"},
+        {"countryOfOrigin": "KR", "title": {"romaji": "Korean animation"}},
+        2010,
+        "fall",
+        CFG
+    )
+    assert anime["idioma_original"] == "ko"
+    assert anime["tipo_animacao_origem"] == "animacao_coreana"
+    result = app.avaliar_anime(anime, CFG)
+    assert result["classificacao"] != "Excluido"
+    assert "audio_original_chines" not in result["motivos_exclusao"]
+
+
+def test_manual_origin_override_can_mark_chinese_animation():
+    anime = make_anime()
+    anime["override"] = {"pais_origem": "CN"}
+    result = app.avaliar_anime(anime, CFG)
+    assert result["pais_origem"] == "CN"
+    assert result["idioma_original"] == "zh"
+    assert result["tipo_animacao_origem"] == "donghua"
+    assert result["classificacao"] == "Excluido"
