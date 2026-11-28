@@ -5,7 +5,7 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 ## Fontes
 
 - Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
-- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
+- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. Na ausência de vínculo AniList, etiquetas externas explícitas como Donghua/China, Korean Animation ou French Animation também podem substituir o padrão; a etiqueta detectada e a origem da decisão ficam registradas. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
 - Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelo arquivo CSV de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
 - Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
 
@@ -57,7 +57,8 @@ O CSV de personagens já inclui os favoritos informados. Rimuru está marcado co
 - Títulos em português: dados/titulos_portugues.csv
 - Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.csv; separe várias etiquetas com ponto e vírgula.
 - Gênero do personagem central: dados/genero_personagem.csv; aceita MAL ID ou título romanizado.
-- Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
+- Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, pais_origem, idioma_original, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
+- Marcadores de origem: config/taxonomia.json, em origem.marcadores_pais; etiquetas externas como Donghua/China podem identificar a produção mesmo sem correspondência AniList.
 
 ## Arquivos gerados
 
