@@ -343,6 +343,7 @@ def tipo_animacao_por_pais(pais: str, cfg: dict[str, Any] | None = None) -> str:
     return f"animacao_de_outro_pais:{pais}" if pais else "anime_japones_presumido"
 
 
+
 def aplicar_origem_por_etiquetas(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     """Reconhece origem não japonesa quando uma fonte escreve isso explicitamente.
 
@@ -484,10 +485,10 @@ def generos_por_fonte(anime: dict[str, Any]) -> str:
     mal = ", ".join(str(value) for value in anime.get("generos_mal", []) or [] if value)
     ani = ", ".join(str(value) for value in anime.get("generos_anilist", []) or [] if value)
     if mal:
-        partes.append(f"MAL\n{mal}")
+        partes.append(f"MAL\\n{mal}")
     if ani:
-        partes.append(f"AniList\n{ani}")
-    return "\n\n".join(partes)
+        partes.append(f"AniList\\n{ani}")
+    return "\\n\\n".join(partes)
 
 
 def linha_para_ods(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
@@ -563,19 +564,115 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
                 f"Não foi possível gerar {path.name}. "
                 f"Detalhes: {(result.stderr or result.stdout).strip()}"
             )
-        shutil.move(str(generated), str(path))
-    ODS_PENDENTES_FORMATACAO.append(path)
+        shutil.copy2(generated, path)
+        ODS_PENDENTES_FORMATACAO.append(path.resolve())
+
+
+def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dict[str, str]]:
+    if path_ods.exists():
+        with tempfile.TemporaryDirectory(prefix="meus_animes_ods_read_") as tmp:
+            csv_path = ods_para_csv_temporario(path_ods, Path(tmp))
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                return list(csv.DictReader(f))
+
+    # Migração automática dos CSVs antigos: cria ODS e continua usando o novo formato.
+    if csv_legado and csv_legado.exists():
+        rows = ler_csv_legado(csv_legado)
+        with csv_legado.open("r", encoding="utf-8-sig", newline="") as legacy_file:
+            headers = next(csv.reader(legacy_file), [])
+        exportar_ods(path_ods, rows, headers)
+        print(f"[MIGRAÇÃO] {csv_legado.name} -> {path_ods.name}")
+        return rows
+    return []
+
+
+def carregar_enriquecimentos():
+    externas: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in ler_planilha_ods(DATA_DIR / "categorias_externas.ods", DATA_DIR / "categorias_externas.csv"):
+        try:
+            mid = int(row["mal_id"])
+            row["categorias_lista"] = [x.strip() for x in (row.get("categorias") or "").split(";") if x.strip()]
+            externas[mid].append(row)
+        except (ValueError, KeyError):
+            pass
+
+    genders: dict[Any, dict[str, str]] = {}
+    for row in ler_planilha_ods(DATA_DIR / "genero_personagem.ods", DATA_DIR / "genero_personagem.csv"):
+        try:
+            if row.get("mal_id", "").strip():
+                genders[int(row["mal_id"])] = row
+            elif row.get("titulo_romanizado", "").strip():
+                genders["titulo:" + chave_titulo(row["titulo_romanizado"])] = row
+        except (ValueError, KeyError):
+            pass
+    return externas, genders
+
+
+def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    ano_final = args.ano_final or datetime.now().year
+    ano_inicial = args.ano_inicial or int(cfg["coleta"].get("ano_inicial", 2010))
+    limit = int(cfg["coleta"].get("itens_por_pagina", 100))
+    con = abrir_db()
+    api = ApiClient(cfg, os.getenv("TENRAI_SERVER_KEY"))
+    raw_by_id: dict[int, dict[str, Any]] = {}
+    seasons = args.temporadas or cfg["coleta"].get("temporadas", list(SEASONS))
+    for year in range(ano_inicial, ano_final + 1):
+        for season in seasons:
+            print(f"[COLETA] {season} {year}")
+            try:
+                items = coletar_temporada(api, year, season, limit)
+            except Exception as exc:
+                print(f"[AVISO] Falha em {season} {year}: {exc}", file=sys.stderr)
+                continue
+            for item in items:
+                mid = item_id(item)
+                if mid:
+                    item["_season_year"] = year
+                    item["_season"] = season
+                    raw_by_id[mid] = item
+            print(f"         {len(items)} itens; {len(raw_by_id)} IDs únicos")
+    externas, genders = carregar_enriquecimentos()
+    overrides = load_json(OVERRIDES_PATH, {})
+    catalog: list[dict[str, Any]] = []
+    ids = sorted(raw_by_id)
+    for index, mid in enumerate(ids, 1):
+        item = raw_by_id[mid]
+        mal_detail: dict[str, Any] = item
+        if args.detalhes_mal and cfg["coleta"].get("buscar_detalhes_mal", True):
+            try:
+                mal_detail = enriquecer_mal(api, con, mid) or item
+            except Exception as exc:
+                print(f"[AVISO] Detalhes MAL {mid}: {exc}", file=sys.stderr)
+        ani = enriquecer_anilist(api, con, mid) if args.anilist and cfg["coleta"].get("enriquecer_anilist", True) else None
+        anime = normalizar_anime(mal_detail, ani, int(item["_season_year"]), str(item["_season"]), cfg)
+        if not anime.get("titulo_romanizado"):
+            anime["titulo_romanizado"] = str(item.get("title") or f"MAL {mid}")
+        anime["categorias_externas"] = externas.get(mid, [])
+        aplicar_origem_por_etiquetas(anime, cfg)
+        manual_gender = genders.get(mid) or genders.get("titulo:" + chave_titulo(anime["titulo_romanizado"])) or {}
+        anime["genero_personagem"] = manual_gender.get("genero_personagem", "")
+        anime["personagem_referencia"] = manual_gender.get("personagem", "")
+        anime["override"] = overrides.get(str(mid), {})
+        if anime["idioma_original"] == "unknown":
+            anime["motivos_revisao"].append("idioma_do_pais_de_origem_nao_mapeado")
+        catalog.append(anime)
+        if index % 50 == 0 or index == len(ids):
+            save_json(CATALOG_JSON, catalog)
+            print(f"[PROGRESSO] {index}/{len(ids)}")
+    save_json(CATALOG_JSON, catalog)
+    exportar_ods(CATALOG_ODS, catalog, ODS_FIELDS)
+    formatar_planilhas_pendentes()
+    con.close()
+    print(f"[OK] Catálogo salvo: {len(catalog)} obras.")
+    return catalog
 
 
 def todas_categorias(anime: dict[str, Any]) -> list[str]:
     result = []
-    for key in ("generos_mal", "temas_mal", "demografia_mal"):
-        for name in anime.get(key, []) or []:
-            if name and name not in result:
-                result.append(name)
-    for name in anime.get("generos_anilist", []) or []:
-        if name and name not in result:
-            result.append(name)
+    for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
+        for value in anime.get(field, []) or []:
+            if value and value not in result:
+                result.append(str(value))
     for tag in anime.get("tags_anilist", []) or []:
         name = tag.get("nome") if isinstance(tag, dict) else str(tag)
         if name and name not in result:
@@ -701,7 +798,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     if any(bool(tag.get("adulto")) for tag in anime.get("tags_anilist", []) if isinstance(tag, dict)):
         excluded.append("tag_adulta_anilist")
     if rating in [normalizar(x) for x in rules.get("classificacao_kids_para_revisao", [])]:
-        review.append("classificacao_pg_criancas_para_revisao")
+        review.append("classificacao_pg_criancas_verificar_se_e_muito_infantil")
 
     cross_species = bool(override.get("romance_entre_racas_diferentes", override.get("cross_species_romance", False)))
     human_form = bool(override.get("outra_raca_assume_forma_humana", override.get("romance_human_form", False)))
@@ -772,7 +869,7 @@ def formatar_planilhas_pendentes() -> None:
     system_python = Path("/usr/bin/python3")
     if not system_python.exists():
         raise RuntimeError(
-            "O Python do sistema não foi encontrado. Instale com python3-uno: "
+            "O Python do sistema não foi encontrado. Instale python3-uno com: "
             "sudo apt install python3-uno"
         )
     command = [str(system_python), str(helper), *[str(path) for path in ODS_PENDENTES_FORMATACAO]]
