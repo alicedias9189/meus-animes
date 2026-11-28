@@ -23,7 +23,7 @@ O cache SQLite e o JSON interno preservam os dados necessários para reclassific
 
 As demais colunas visíveis são tipo, episódios, status, datas, classificação etária e informações de origem. IDs, URLs, dados de personagem, tags completas e motivos internos permanecem no JSON, não na planilha.
 
-Todas as células são alinhadas ao centro horizontal e verticalmente pelo LibreOffice.
+Todas as células são alinhadas ao centro horizontal e verticalmente pelo LibreOffice. A largura de cada coluna é calculada automaticamente pelo maior conteúdo (incluindo o cabeçalho), sem quebra automática de linha.
 
 ## Saídas
 
