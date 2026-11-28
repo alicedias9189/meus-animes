@@ -433,9 +433,12 @@ def comando_libreoffice() -> str:
 
 def ods_para_csv_temporario(path: Path, temp_dir: Path) -> Path:
     """Converte a primeira planilha ODS para CSV temporário apenas para leitura."""
+    profile = temp_dir / "lo_profile"
+    profile.mkdir(exist_ok=True)
     result = subprocess.run(
         [
-            comando_libreoffice(), "--headless", "--convert-to",
+            comando_libreoffice(), f"-env:UserInstallation={profile.as_uri()}",
+            "--headless", "--norestore", "--nofirststartwizard", "--convert-to",
             "csv:Text - txt - csv (StarCalc):44,34,76,1",
             "--outdir", str(temp_dir), str(path)
         ],
@@ -486,10 +489,13 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
             writer.writeheader()
             for row in rows:
                 writer.writerow({key: valor_para_planilha(row.get(key)) for key in fields})
+        profile = temp_root / "lo_profile"
+        profile.mkdir()
         result = subprocess.run(
             [
-                comando_libreoffice(), "--headless", "--convert-to", "ods:calc8",
-                "--outdir", str(output_dir), str(csv_path)
+                comando_libreoffice(), f"-env:UserInstallation={profile.as_uri()}",
+                "--headless", "--norestore", "--nofirststartwizard",
+                "--convert-to", "ods:calc8", "--outdir", str(output_dir), str(csv_path)
             ],
             capture_output=True, text=True, timeout=180
         )
