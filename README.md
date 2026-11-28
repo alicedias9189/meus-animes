@@ -4,10 +4,9 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 
 ## Fontes
 
-- Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
+- Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, gêneros, temas, demografia, datas, status e classificação etária. O catálogo mantém somente o título romanizado e o título em inglês; não consulta títulos em português, sinônimos ou títulos alternativos adicionais.
 - AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. Na ausência de vínculo AniList, etiquetas externas explícitas como Donghua/China, Korean Animation ou French Animation também podem substituir o padrão; a etiqueta detectada e a origem da decisão ficam registradas. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
 - Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelas planilhas ODS de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
-- Títulos em português: preencha a planilha ODS de títulos localizados com nomes confirmados. O script não inventa traduções.
 
 Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Documentação: https://api.tenrai.org/documentation e https://api.tenrai.org/faq.
 
@@ -17,7 +16,7 @@ Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Doc
     cd meus-animes
     python3 -m venv .venv
     source .venv/bin/activate
-    sudo apt install libreoffice-calc
+    sudo apt install libreoffice-calc python3-uno
     pip install -r requirements.txt
 
 ## Coleta
@@ -57,13 +56,26 @@ A planilha ODS de personagens já inclui os favoritos informados. Rimuru está m
 
 Abra as planilhas no LibreOffice Calc:
 
-- Títulos em português: dados/titulos_portugues.ods
 - Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.ods; separe várias etiquetas com ponto e vírgula.
 - Gênero do personagem central: dados/genero_personagem.ods; aceita MAL ID ou título romanizado.
 - Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, pais_origem, idioma_original, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
 - Marcadores de origem: config/taxonomia.json, em origem.marcadores_pais; etiquetas externas como Donghua/China podem identificar a produção mesmo sem correspondência AniList.
 
 ## Planilhas geradas
+
+### Colunas do catálogo
+
+A ordem inicial das colunas é:
+
+1. `titulo_romanizado`
+2. `titulo_ingles`
+3. `categorias` — nome curto para as categorias desejadas encontradas.
+4. `generos` — junta os gêneros com a origem identificada: `MAL: ... | AniList: ...`.
+5. `tema_mal`
+6. `demografia_mal`
+7. `ano_temporada` — por exemplo, `2010 fall`.
+
+Depois vêm tipo, episódios, status, datas, classificação etária e dados de origem. Os campos técnicos de classificação, URLs, IDs, motivos internos, tags completas e pastas aprovadas permanecem apenas no JSON interno e não aparecem nas planilhas. O gênero usado para separar Homem/Mulher também continua interno.
 
 - `catalogo_animes.ods` na raiz: somente obras aprovadas para a pasta Principal (agregado Homem + Mulher).
 - `dados/catalogo_completo.ods`: catálogo completo, inclusive obras excluídas e fora do escopo.
@@ -72,5 +84,5 @@ Abra as planilhas no LibreOffice Calc:
 - `dados/excluidos.ods`, `dados/fora_do_escopo.ods`, `dados/revisar_genero.ods`, `dados/revisar_idioma.ods`.
 - `dados/relatorio_categorias_extras.ods` e o resumo textual .md.
 
-Todos os arquivos de cada pasta usam o mesmo cabeçalho e as mesmas colunas. O CSV é utilizado apenas como arquivo temporário no processo interno de conversão; não é mantido como saída.
+Todos os arquivos de cada pasta usam o mesmo cabeçalho e as mesmas colunas. O CSV é utilizado apenas como arquivo temporário no processo interno de conversão; não é mantido como saída. Todas as células das planilhas ODS ficam alinhadas horizontal e verticalmente ao centro.
 
