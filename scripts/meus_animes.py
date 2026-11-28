@@ -512,7 +512,9 @@ def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dic
     # Migração automática dos CSVs antigos: cria ODS e continua usando o novo formato.
     if csv_legado and csv_legado.exists():
         rows = ler_csv_legado(csv_legado)
-        exportar_ods(path_ods, rows, list(rows[0].keys()) if rows else [])
+        with csv_legado.open("r", encoding="utf-8-sig", newline="") as legacy_file:
+            headers = next(csv.reader(legacy_file), [])
+        exportar_ods(path_ods, rows, headers)
         print(f"[MIGRAÇÃO] {csv_legado.name} -> {path_ods.name}")
         return rows
     return []
