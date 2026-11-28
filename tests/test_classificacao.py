@@ -204,3 +204,64 @@ def test_explicit_korean_animation_tag_is_not_donghua():
     assert anime["pais_origem"] == "KR"
     assert anime["idioma_original"] == "ko"
     assert anime["tipo_animacao_origem"] == "animacao_coreana"
+
+
+
+def test_all_lgbtqia_subgenres_are_global_exclusions():
+    excluded_tags = [
+        "Boys' Love (BL)", "Shōnen-ai", "Yaoi", "Gei Comi", "Bara",
+        "Girls' Love (GL)", "Shōjo-ai", "Yuri", "Class S",
+        "Otokonoko", "Dansō", "Transgender Narratives",
+        "Gender Bender", "Omegaverse", "Queer Slice of Life",
+        "Queerbaiting"
+    ]
+    for tag in excluded_tags:
+        result = app.avaliar_anime(make_anime(tags=[tag]), CFG)
+        assert result["classificacao"] == "Excluido", tag
+        assert result["pastas_aprovadas"] == [], tag
+
+
+def test_user_named_transgender_reference_titles_are_excluded():
+    for title in ["Wandering Son", "Hourou Musuko", "Zombieland Saga"]:
+        anime = make_anime()
+        anime["titulo_romanizado"] = title
+        result = app.avaliar_anime(anime, CFG)
+        assert result["classificacao"] == "Excluido", title
+        assert "obra_excluida_por_titulo_manual" in result["motivos_exclusao"]
+
+
+def test_excluded_theme_blocks_otherwise_approved_action_and_fantasy():
+    result = app.avaliar_anime(make_anime(tags=["Omegaverse", "Vampire"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert result["pastas_aprovadas"] == []
+
+
+def test_main_folder_contains_only_approved_main_titles():
+    result = app.avaliar_anime(make_anime(genres=["Action", "Fantasy"]), CFG)
+    assert result["classificacao"] == "Principal"
+    assert result["pastas_aprovadas"] == ["Principal"]
+
+
+def test_race_and_romance_folders_are_separate_from_main():
+    result = app.avaliar_anime(
+        make_anime(genres=["Romance", "Fantasy"], tags=["Vampire"]),
+        CFG
+    )
+    assert result["classificacao"] == "Romance"
+    assert result["pastas_aprovadas"] == ["Romance", "Vampiro"]
+    assert "Principal" not in result["pastas_aprovadas"]
+
+
+def test_non_primary_race_title_does_not_enter_main_folder():
+    result = app.avaliar_anime(
+        make_anime(genres=["Action", "Fantasy"], tags=["Werewolf"]),
+        CFG
+    )
+    assert result["classificacao"] == "Raca_isolada"
+    assert result["pastas_aprovadas"] == ["Lobisomem"]
+    assert "Principal" not in result["pastas_aprovadas"]
+
+
+def test_phrase_matching_does_not_match_inside_unrelated_words():
+    assert app.tem_termo(["Barakamon"], ["Bara"]) == []
+    assert app.tem_termo(["Gei Comi / Bara"], ["Bara"]) == ["Gei Comi / Bara"]
