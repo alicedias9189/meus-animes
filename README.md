@@ -5,7 +5,7 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 ## Fontes
 
 - Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
-- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. CN/TW/HK são tratados como indicador de idioma original chinês. Isso não é leitura direta da faixa de áudio.
+- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. CN/TW/HK são tratados como indicador de idioma original chinês. Isso não é leitura direta da faixa de áudio. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
 - Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelo arquivo CSV de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
 - Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
 
@@ -29,7 +29,7 @@ Coleta de 2010 até 2026:
 
     python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
 
-O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. A primeira coleta completa pode demorar: são consultados os detalhes do MAL e o AniList por título. Não execute várias instâncias ao mesmo tempo.
+O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; o país de origem fica pendente para revisão. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
 
 Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-detalhes-mal usa apenas a ficha da listagem sazonal.
 
