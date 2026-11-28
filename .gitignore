@@ -21,3 +21,12 @@ catalogo_animes.ods
 # Arquivos individuais gerados pela classificação
 biblioteca/*
 !biblioteca/.gitkeep
+
+# Saídas CSV antigas de versões anteriores
+dados/catalogo_animes.csv
+dados/excluidos.csv
+dados/fora_do_escopo.csv
+dados/revisar_genero.csv
+dados/revisar_idioma.csv
+dados/relatorio_categorias_extras.csv
+biblioteca/**/*.csv
