@@ -58,3 +58,58 @@ def test_romance_cross_species_human_form_exception():
         "outra_raca_assume_forma_humana": True
     }
     assert app.avaliar_anime(a, CFG)["classificacao"] == "Romance"
+
+
+
+def test_anilist_404_is_treated_as_missing_mapping_without_retries():
+    cfg = {
+        "api": {
+            "base_url": "https://api.tenrai.org/v1",
+            "anilist_url": "https://graphql.anilist.co",
+            "timeout_seconds": 5,
+            "retry_attempts": 5,
+            "anilist_min_interval_seconds": 0
+        }
+    }
+    client = app.ApiClient(cfg)
+    calls = {"count": 0}
+
+    class NotFoundResponse:
+        status_code = 404
+        headers = {}
+
+    def fake_post(*args, **kwargs):
+        calls["count"] += 1
+        return NotFoundResponse()
+
+    client.session.post = fake_post
+    result = client.anilist(123456)
+
+    assert result == {"__not_found__": True}
+    assert calls["count"] == 1
+
+
+def test_anilist_404_negative_result_is_cached():
+    import sqlite3
+
+    con = sqlite3.connect(":memory:")
+    con.execute(
+        "CREATE TABLE anilist_cache (mal_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)"
+    )
+
+    class FakeApi:
+        def __init__(self):
+            self.calls = 0
+
+        def anilist(self, mal_id):
+            self.calls += 1
+            return {"__not_found__": True}
+
+    api = FakeApi()
+    first = app.enriquecer_anilist(api, con, 123456)
+    second = app.enriquecer_anilist(api, con, 123456)
+
+    assert first == {"__not_found__": True}
+    assert second == {"__not_found__": True}
+    assert api.calls == 1
+    con.close()
