@@ -276,6 +276,7 @@ def coletar_temporada(api: ApiClient, ano: int, season: str, limit: int) -> list
             if isinstance(item, dict):
                 mid = item_id(item)
                 if mid:
+                    limpar_titulos_extras_mal(item)
                     encontrados[mid] = item
         pagination = payload.get("pagination") or {}
         last_page = pagination.get("last_visible_page")
@@ -285,12 +286,23 @@ def coletar_temporada(api: ApiClient, ano: int, season: str, limit: int) -> list
     return list(encontrados.values())
 
 
+def limpar_titulos_extras_mal(data: dict[str, Any]) -> dict[str, Any]:
+    """Descarta sinônimos e título japonês alternativo; conserva romanizado e inglês."""
+    data.pop("title_synonyms", None)
+    data.pop("title_japanese", None)
+    return data
+
+
 def enriquecer_mal(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> dict[str, Any] | None:
     cached = cache_get(con, "mal_cache", mal_id)
     if cached:
-        return cached
+        cleaned = limpar_titulos_extras_mal(cached)
+        if cleaned != cached:
+            cache_put(con, "mal_cache", mal_id, cleaned)
+        return cleaned
     data = payload_data(api.tenrai(f"anime/{mal_id}/full"))
     if isinstance(data, dict):
+        data = limpar_titulos_extras_mal(data)
         cache_put(con, "mal_cache", mal_id, data)
         return data
     return None
