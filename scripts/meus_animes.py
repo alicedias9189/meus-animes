@@ -605,7 +605,7 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
     return catalog
 
 
-def todas_categorias(def todas_categorias(anime: dict[str, Any]) -> list[str]:
+def todas_categorias(anime: dict[str, Any]) -> list[str]:
     result = []
     for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
         for value in anime.get(field, []) or []:
