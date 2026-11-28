@@ -623,12 +623,16 @@ def todas_categorias(def todas_categorias(anime: dict[str, Any]) -> list[str]:
 
 
 def tem_termo(categories: Iterable[str], terms: Iterable[str]) -> list[str]:
+    """Compara etiquetas completas/frases sem falsos positivos por pedaços de palavra."""
     found = []
-    normalized_terms = [normalizar(t) for t in terms]
+    normalized_terms = [normalizar(t) for t in terms if normalizar(t)]
     for value in categories:
         norm = normalizar(value)
-        if any(norm == term or term in norm for term in normalized_terms):
-            found.append(str(value))
+        for term in normalized_terms:
+            pattern = r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])"
+            if re.search(pattern, norm):
+                found.append(str(value))
+                break
     return found
 
 
@@ -739,13 +743,26 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         if primary in {"alchemy", "alquimia"}:
             main_matches = [x for x in main_matches if normalizar(x) not in {"alchemy", "alquimia"}]
 
+    # A mesma política de exclusão vale para TODAS as pastas.
+    # Um título pode aparecer em mais de uma pasta isolada (ex.: Romance e Vampiro),
+    # mas nunca entra em Principal se for Romance principal ou tiver uma raça isolada.
+    approved_folders: list[str] = []
+    if not excluded:
+        if romance_main:
+            approved_folders.append("Romance")
+        for folder in race_folders:
+            if folder not in approved_folders:
+                approved_folders.append(folder)
+        if not approved_folders and main_matches:
+            approved_folders.append("Principal")
+
     if excluded:
         category = "Excluido"
+    elif "Romance" in approved_folders:
+        category = "Romance"
     elif race_folders:
         category = "Raca_isolada"
-    elif romance_main:
-        category = "Romance"
-    elif main_matches:
+    elif "Principal" in approved_folders:
         category = "Principal"
     else:
         category = "Fora_do_escopo"
@@ -754,6 +771,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     anime["motivos_revisao"] = sorted(set(review))
     anime["genero_personagem"] = gender_folder
     anime["classificacao"] = category
+    anime["pastas_aprovadas"] = approved_folders
     anime["categorias_desejadas_encontradas"] = main_matches
     anime["racas_encontradas"] = race_folders
     anime["genero_principal_estimado"] = override.get("categoria_principal") or (mal_genres[0] if mal_genres else "")
@@ -765,7 +783,7 @@ def escrever_lista_ods(path: Path, rows: list[dict[str, Any]]) -> None:
     exportar_ods(path, rows, CATALOG_FIELDS)
 
 
-def gerar_relatorio_extras(def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
+def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     known = set(normalizar(x) for x in cfg["classificacao"].get("generos_principais", []))
     known.update(normalizar(x) for x in cfg["classificacao"].get("temas_desejados", []))
     for group in cfg["classificacao"].get("racas_isoladas", {}).values():
@@ -844,45 +862,57 @@ def classificar(cfg: dict[str, Any]) -> None:
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     excluded, out_scope, lang_review, gender_review = [], [], [], []
     for anime in evaluated:
-        if "audio_original_chines" in anime.get("motivos_exclusao", []):
-            excluded.append(anime)
-            continue
         if anime.get("idioma_original") == "unknown":
             lang_review.append(anime)
         if anime.get("classificacao") == "Excluido":
             excluded.append(anime)
             continue
-        if anime.get("classificacao") == "Fora_do_escopo":
+
+        approved = anime.get("pastas_aprovadas") or []
+        if not approved:
             out_scope.append(anime)
             continue
+
         gender = anime.get("genero_personagem", "Revisar_genero")
         if gender not in {"Homem", "Mulher"}:
             gender_review.append(anime)
             continue
-        folders = anime.get("racas_encontradas") or ["Demonio"] if anime.get("classificacao") == "Raca_isolada" else [anime["classificacao"]]
-        for folder in folders:
+
+        for folder in approved:
             if folder in subfolders:
                 groups[f"{gender}/{folder}"].append(anime)
 
+    # Um catálogo principal agregado contém apenas títulos aprovados para Principal.
+    principal_rows = [
+        anime for anime in evaluated
+        if anime.get("classificacao") != "Excluido"
+        and "Principal" in (anime.get("pastas_aprovadas") or [])
+    ]
+    exportar_ods(PRINCIPAL_ODS, principal_rows, CATALOG_FIELDS)
+
+    # O catálogo completo fica separado do arquivo principal aprovado.
+    exportar_ods(CATALOG_ODS, evaluated, CATALOG_FIELDS)
+
     for gender in ["Homem", "Mulher"]:
         for sub in subfolders:
-            escrever_lista_csv(root / gender / sub / "animes.csv", groups.get(f"{gender}/{sub}", []))
-    escrever_lista_csv(root / "Revisar_genero" / "animes.csv", gender_review)
-    escrever_lista_csv(root / "Revisar_idioma" / "animes.csv", lang_review)
-    exportar_csv(excluded, DATA_DIR / "excluidos.csv")
-    exportar_csv(out_scope, DATA_DIR / "fora_do_escopo.csv")
-    exportar_csv(gender_review, DATA_DIR / "revisar_genero.csv")
-    exportar_csv(lang_review, DATA_DIR / "revisar_idioma.csv")
+            escrever_lista_ods(root / gender / sub / "animes.ods", groups.get(f"{gender}/{sub}", []))
+    escrever_lista_ods(root / "Revisar_genero" / "animes.ods", gender_review)
+    escrever_lista_ods(root / "Revisar_idioma" / "animes.ods", lang_review)
+    exportar_ods(DATA_DIR / "excluidos.ods", excluded, CATALOG_FIELDS)
+    exportar_ods(DATA_DIR / "fora_do_escopo.ods", out_scope, CATALOG_FIELDS)
+    exportar_ods(DATA_DIR / "revisar_genero.ods", gender_review, CATALOG_FIELDS)
+    exportar_ods(DATA_DIR / "revisar_idioma.ods", lang_review, CATALOG_FIELDS)
     gerar_relatorio_extras(evaluated, cfg)
     save_json(CATALOG_JSON, evaluated)
-    exportar_csv(evaluated, CATALOG_CSV)
 
     print(f"Obras analisadas: {len(evaluated)}")
     print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
     print(f"Revisar gênero: {len(gender_review)} | Revisar idioma: {len(lang_review)}")
     for key in sorted(groups):
         print(f"{key}: {len(groups[key])}")
-    print("Relatório: dados/relatorio_categorias_extras.md")
+    print("Catálogo aprovado Principal: catalogo_animes.ods")
+    print("Catálogo completo: dados/catalogo_completo.ods")
+    print("Relatório: dados/relatorio_categorias_extras.ods")
 
 
 def main() -> None:
