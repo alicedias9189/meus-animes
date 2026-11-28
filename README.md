@@ -6,7 +6,7 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 
 - Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
 - AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. Na ausência de vínculo AniList, etiquetas externas explícitas como Donghua/China, Korean Animation ou French Animation também podem substituir o padrão; a etiqueta detectada e a origem da decisão ficam registradas. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
-- Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelo arquivo CSV de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
+- Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelas planilhas ODS de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
 - Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
 
 Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Documentação: https://api.tenrai.org/documentation e https://api.tenrai.org/faq.
@@ -17,6 +17,7 @@ Tenrai não é afiliada ao MyAnimeList e pode apresentar lacunas ou atrasos. Doc
     cd meus-animes
     python3 -m venv .venv
     source .venv/bin/activate
+    sudo apt install libreoffice-calc
     pip install -r requirements.txt
 
 ## Coleta
@@ -29,7 +30,7 @@ Coleta de 2010 até 2026:
 
     python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
 
-O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; o país de origem fica pendente para revisão. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
+O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. As entradas e saídas de planilhas agora são ODS, geradas e lidas pelo LibreOffice Calc em modo headless. Se os modelos CSV antigos ainda existirem e o ODS correspondente estiver ausente, o programa faz uma migração única para ODS; depois disso passa a ler o ODS. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; o país de origem fica pendente para revisão. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
 
 Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-detalhes-mal usa apenas a ficha da listagem sazonal.
 
@@ -54,19 +55,22 @@ O CSV de personagens já inclui os favoritos informados. Rimuru está marcado co
 
 ## Ajustes manuais
 
-- Títulos em português: dados/titulos_portugues.csv
-- Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.csv; separe várias etiquetas com ponto e vírgula.
-- Gênero do personagem central: dados/genero_personagem.csv; aceita MAL ID ou título romanizado.
+Abra as planilhas no LibreOffice Calc:
+
+- Títulos em português: dados/titulos_portugues.ods
+- Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.ods; separe várias etiquetas com ponto e vírgula.
+- Gênero do personagem central: dados/genero_personagem.ods; aceita MAL ID ou título romanizado.
 - Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, pais_origem, idioma_original, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
 - Marcadores de origem: config/taxonomia.json, em origem.marcadores_pais; etiquetas externas como Donghua/China podem identificar a produção mesmo sem correspondência AniList.
 
-## Arquivos gerados
+## Planilhas geradas
 
-- dados/catalogo_animes.json e catalogo_animes.csv: catálogo completo.
-- dados/excluidos.csv: obras excluídas e motivos.
-- dados/fora_do_escopo.csv: obras sem categoria desejada.
-- dados/revisar_genero.csv e revisar_idioma.csv: casos pendentes.
-- dados/relatorio_categorias_extras.md/.csv: novas categorias detectadas.
-- biblioteca/: listas separadas por gênero do protagonista e categoria.
+- `catalogo_animes.ods` na raiz: somente obras aprovadas para a pasta Principal (agregado Homem + Mulher).
+- `dados/catalogo_completo.ods`: catálogo completo, inclusive obras excluídas e fora do escopo.
+- `biblioteca/Homem/Principal/animes.ods` e `biblioteca/Mulher/Principal/animes.ods`: aprovados da pasta Principal.
+- As pastas Romance, Vampiro, Lobisomem e Demonio também recebem `animes.ods` com apenas as obras aprovadas para cada categoria.
+- `dados/excluidos.ods`, `dados/fora_do_escopo.ods`, `dados/revisar_genero.ods`, `dados/revisar_idioma.ods`.
+- `dados/relatorio_categorias_extras.ods` e o resumo textual .md.
 
-O cache e os catálogos gerados permanecem locais e não são versionados no GitHub.
+Todos os arquivos de cada pasta usam o mesmo cabeçalho e as mesmas colunas. O CSV é utilizado apenas como arquivo temporário no processo interno de conversão; não é mantido como saída.
+
