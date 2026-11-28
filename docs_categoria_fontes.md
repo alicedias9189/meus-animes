@@ -81,3 +81,23 @@ Quando o AniList não fornece o país, o catálogo começa com JP presumido, mas
 - Etiquetas explícitas de animação taiwanesa, hong-konguesa, americana, britânica, francesa, alemã, espanhola, italiana, russa, indiana ou brasileira → país correspondente e tipo configurado.
 
 A lista de marcadores fica em `config/taxonomia.json`, em `origem.marcadores_pais`. A origem confirmada pelo AniList prevalece sobre as etiquetas externas. A simples classificação `ONA`, `TV` ou `Movie` não é usada para deduzir país: são formatos, não países de produção.
+
+
+## Exclusões LGBTQIA+ aplicadas globalmente
+
+Além de Yaoi/Yuri e LGBT, a taxonomia agora exclui as seguintes etiquetas quando aparecerem como gênero, tema, demografia, tag AniList ou categoria externa:
+
+- **Boys' Love:** BL em rótulo expandido, Shōnen-ai, Yaoi, Gei Comi/Geicomi, Bara.
+- **Girls' Love:** GL em rótulo expandido, Shōjo-ai, Yuri, Class S.
+- **Expressão/apresentação de gênero:** Otokonoko, Dansō, Crossdressing/Cross-Dresser, Gender Bender/Gender Swap.
+- **Narrativas e identidade trans:** Transgender, Trans Identity, Transsexual, Gender Dysphoria, Gender Transition e equivalentes em português.
+- **Outros temas/subtexto:** Omegaverse, Queer Slice of Life, Queer Subtext, Queerbaiting, Queer Ship/Shipping, relações same-sex e etiquetas equivalentes.
+- **Títulos expressamente informados pelo usuário:** Wandering Son / Hourou Musuko e Zombieland Saga.
+
+Essas exclusões são aplicadas antes da escolha da pasta. Portanto, um anime que tenha Ação/Fantasia e também uma dessas etiquetas não entra em Principal, Romance, Vampiro, Lobisomem ou Demônio.
+
+## Saída ODS por pasta
+
+A pasta raiz recebe `catalogo_animes.ods`, que reúne apenas obras aprovadas para Principal. Cada uma das pastas de gênero/categoria recebe seu próprio `animes.ods` com o mesmo cabeçalho. A planilha `dados/catalogo_completo.ods` continua disponível para auditoria de todos os registros, incluindo excluídos e fora do escopo.
+
+Romance principal e raças isoladas são categorias independentes: uma obra aprovada que seja Romance e Vampiro pode aparecer nos dois relatórios, mas nunca em Principal. Se qualquer exclusão global ocorrer, ela não aparece em nenhuma pasta de aprovados.
