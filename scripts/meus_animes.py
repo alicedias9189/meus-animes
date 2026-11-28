@@ -317,6 +317,34 @@ def tipo_animacao_por_pais(pais: str, cfg: dict[str, Any] | None = None) -> str:
     return f"animacao_de_outro_pais:{pais}" if pais else "anime_japones_presumido"
 
 
+
+def aplicar_origem_por_etiquetas(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """Reconhece origem não japonesa quando uma fonte escreve isso explicitamente.
+
+    A origem confirmada pelo AniList sempre tem prioridade. As etiquetas são
+    usadas apenas quando o catálogo assumiu JP por falta de país no AniList.
+    """
+    if anime.get("origem_status") != "pais_japones_assumido_por_padrao_mal":
+        return anime
+
+    markers = cfg.get("origem", {}).get("marcadores_pais", {})
+    categories = [normalizar(x) for x in todas_categorias(anime)]
+    for country, terms in markers.items():
+        matched = next(
+            (term for term in terms if any(normalizar(term) == cat or normalizar(term) in cat for cat in categories)),
+            None
+        )
+        if matched:
+            country = str(country).upper()
+            anime["pais_origem"] = country
+            anime["idioma_original"] = idioma_por_pais(country, cfg)
+            anime["tipo_animacao_origem"] = tipo_animacao_por_pais(country, cfg)
+            anime["origem_status"] = "pais_inferido_por_etiqueta_explicita"
+            anime["origem_etiqueta_detectada"] = matched
+            break
+    return anime
+
+
 def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_year: int, season: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     mal_id = item_id(mal) or item_id(mal.get("data", {}))
     mal = mal.get("data", mal) if isinstance(mal.get("data"), dict) else mal
@@ -465,6 +493,7 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
             anime["titulo_romanizado"] = str(item.get("title") or f"MAL {mid}")
         anime["titulo_portugues"] = titulos_pt.get(mid, "")
         anime["categorias_externas"] = externas.get(mid, [])
+        aplicar_origem_por_etiquetas(anime, cfg)
         manual_gender = genders.get(mid) or genders.get("titulo:" + chave_titulo(anime["titulo_romanizado"])) or {}
         anime["genero_personagem"] = manual_gender.get("genero_personagem", "")
         anime["personagem_referencia"] = manual_gender.get("personagem", "")
@@ -729,6 +758,7 @@ def classificar(cfg: dict[str, Any]) -> None:
             anime["titulo_portugues"] = title_map[mid]
         if mid in external_map:
             anime["categorias_externas"] = external_map[mid]
+        aplicar_origem_por_etiquetas(anime, cfg)
         manual_gender = gender_map.get(mid) or gender_map.get("titulo:" + chave_titulo(anime.get("titulo_romanizado", "")))
         if manual_gender and manual_gender.get("genero_personagem"):
             anime["genero_personagem"] = manual_gender["genero_personagem"]
