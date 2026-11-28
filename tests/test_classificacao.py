@@ -272,3 +272,20 @@ def test_romantic_comedy_is_excluded_even_when_romance_is_primary():
     result = app.avaliar_anime(make_anime(genres=["Romantic Comedy", "Fantasy"]), CFG)
     assert result["classificacao"] == "Excluido"
     assert result["pastas_aprovadas"] == []
+
+
+
+def test_adult_and_plus_18_tags_are_global_exclusions():
+    for tag in ["+18", "18+", "Adult", "Adults Only", "Mature", "NSFW"]:
+        result = app.avaliar_anime(make_anime(tags=[tag]), CFG)
+        assert result["classificacao"] == "Excluido", tag
+        assert result["pastas_aprovadas"] == [], tag
+
+
+def test_uncertain_gender_is_not_in_root_principal_catalog():
+    # The classification may identify Principal, but output selection requires
+    # a Homem/Mulher folder to be resolvable.
+    result = app.avaliar_anime(make_anime(gender=""), CFG)
+    assert result["classificacao"] == "Principal"
+    assert result["pastas_aprovadas"] == ["Principal"]
+    assert result["genero_personagem"] == "Revisar_genero"
