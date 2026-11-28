@@ -168,3 +168,39 @@ def test_manual_origin_override_can_mark_chinese_animation():
     assert result["idioma_original"] == "zh"
     assert result["tipo_animacao_origem"] == "donghua"
     assert result["classificacao"] == "Excluido"
+
+
+
+def test_explicit_donghua_tag_overrides_japanese_default():
+    anime = app.normalizar_anime(
+        {"mal_id": 54324, "title": "Sem correspondência"},
+        {"__not_found__": True},
+        2010,
+        "fall",
+        CFG
+    )
+    anime["categorias_externas"] = [
+        {"fonte": "Site de anime", "categorias_lista": ["Donghua"]}
+    ]
+    app.aplicar_origem_por_etiquetas(anime, CFG)
+    assert anime["pais_origem"] == "CN"
+    assert anime["idioma_original"] == "zh"
+    assert anime["tipo_animacao_origem"] == "donghua"
+    assert anime["origem_status"] == "pais_inferido_por_etiqueta_explicita"
+
+
+def test_explicit_korean_animation_tag_is_not_donghua():
+    anime = app.normalizar_anime(
+        {"mal_id": 54325, "title": "Sem correspondência"},
+        {"__not_found__": True},
+        2010,
+        "fall",
+        CFG
+    )
+    anime["categorias_externas"] = [
+        {"fonte": "Site de anime", "categorias_lista": ["Korean Animation"]}
+    ]
+    app.aplicar_origem_por_etiquetas(anime, CFG)
+    assert anime["pais_origem"] == "KR"
+    assert anime["idioma_original"] == "ko"
+    assert anime["tipo_animacao_origem"] == "animacao_coreana"
