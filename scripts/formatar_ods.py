@@ -107,8 +107,9 @@ def format_one(desktop, path: Path) -> None:
         for col in range(last_col + 1):
             columns.getByIndex(col).OptimalWidth = True
 
-        # Com o cabeçalho em uma única linha, a altura pode acompanhar o texto.
-        sheet.getRows().getByIndex(0).OptimalHeight = True
+        # Ajusta a altura de todas as linhas para exibir células com quebras
+        # internas (como os blocos MAL e AniList na coluna de gêneros).
+        used.Rows.OptimalHeight = True
         doc.store()
     finally:
         doc.close(True)
