@@ -1,0 +1,743 @@
+#!/usr/bin/env python3
+"""Coleta e classifica animes do MyAnimeList usando Tenrai + AniList.
+
+Uso:
+  python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
+  python scripts/meus_animes.py classificar
+  python scripts/meus_animes.py tudo --ano-inicial 2010 --ano-final 2026
+
+O script trabalha com metadados da obra, não pesquisa versões dubladas.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+import unicodedata
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterable
+
+import requests
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = ROOT / "config" / "taxonomia.json"
+OVERRIDES_PATH = ROOT / "config" / "overrides.json"
+DATA_DIR = ROOT / "dados"
+DB_PATH = DATA_DIR / "cache.sqlite3"
+CATALOG_JSON = DATA_DIR / "catalogo_animes.json"
+CATALOG_CSV = DATA_DIR / "catalogo_animes.csv"
+SEASONS = ("winter", "spring", "summer", "fall")
+
+ANILIST_QUERY = """query ($malId: Int) {
+  Media(idMal: $malId, type: ANIME) {
+    id idMal
+    title { romaji english native }
+    synonyms genres
+    tags { name category rank isAdult }
+    countryOfOrigin format status
+    startDate { year month day }
+    endDate { year month day }
+  }
+}"""
+
+CSV_FIELDS = [
+    "mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues",
+    "titulos_alternativos", "titulo_japones", "tipo", "episodios", "status",
+    "data_inicio", "data_fim", "ano_temporada", "temporada", "generos_mal",
+    "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist",
+    "categorias_externas", "idioma_original", "pais_origem", "classificacao_etaria",
+    "genero_personagem", "personagem_referencia", "url_mal", "url_anilist",
+    "motivos_revisao", "motivos_exclusao", "classificacao"
+]
+
+
+def load_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False, indent=2)
+    tmp.replace(path)
+
+
+def normalizar(valor: Any) -> str:
+    texto = str(valor or "").strip().lower()
+    texto = unicodedata.normalize("NFKD", texto)
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    texto = texto.replace("’", "'").replace("–", "-")
+    return re.sub(r"\s+", " ", texto)
+
+
+def chave_titulo(valor: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "", normalizar(valor))
+
+
+def texto_lista(items: Any, attr: str = "name") -> list[str]:
+    result = []
+    if not isinstance(items, list):
+        return result
+    for item in items:
+        if isinstance(item, str):
+            name = item.strip()
+        elif isinstance(item, dict):
+            name = str(item.get(attr) or item.get("name") or "").strip()
+        else:
+            name = ""
+        if name and name not in result:
+            result.append(name)
+    return result
+
+
+def data_mal(value: Any) -> str:
+    if not value:
+        return ""
+    if isinstance(value, str):
+        return value[:10]
+    if isinstance(value, dict):
+        y, m, d = value.get("year"), value.get("month"), value.get("day")
+        if y:
+            if m and d:
+                return f"{int(y):04d}-{int(m):02d}-{int(d):02d}"
+            if m:
+                return f"{int(y):04d}-{int(m):02d}"
+            return str(y)
+    return ""
+
+
+def abrir_db() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.execute("CREATE TABLE IF NOT EXISTS anilist_cache (mal_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS mal_cache (mal_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)")
+    con.commit()
+    return con
+
+
+class ApiClient:
+    def __init__(self, cfg: dict[str, Any], server_key: str | None = None):
+        api = cfg["api"]
+        self.base = api["base_url"].rstrip("/")
+        self.anilist_url = api["anilist_url"]
+        self.timeout = int(api.get("timeout_seconds", 30))
+        self.retries = int(api.get("retry_attempts", 5))
+        self.tenrai_delay = float(api.get("tenrai_min_interval_seconds", 0.30))
+        self.anilist_delay = float(api.get("anilist_min_interval_seconds", 1.10))
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": "meus-animes-personal-catalog/1.0"})
+        if server_key:
+            self.session.headers["X-Server-Key"] = server_key
+        self.last_tenrai = 0.0
+        self.last_anilist = 0.0
+
+    def _get(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        wait = self.tenrai_delay - (time.monotonic() - self.last_tenrai)
+        if wait > 0:
+            time.sleep(wait)
+        for attempt in range(self.retries):
+            try:
+                response = self.session.get(url, params=params, timeout=self.timeout)
+                self.last_tenrai = time.monotonic()
+                if response.status_code == 429:
+                    time.sleep(max(float(response.headers.get("Retry-After", 5)), 1))
+                    continue
+                if response.status_code in (500, 502, 503, 504):
+                    time.sleep(min(2 ** attempt, 30))
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                if not isinstance(data, dict):
+                    raise ValueError("A resposta da API não é um objeto JSON.")
+                return data
+            except (requests.RequestException, ValueError) as exc:
+                if attempt == self.retries - 1:
+                    raise RuntimeError(f"Falha consultando {url}: {exc}") from exc
+                time.sleep(min(2 ** attempt, 20))
+        raise RuntimeError(f"Falha após {self.retries} tentativas: {url}")
+
+    def tenrai(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._get(f"{self.base}/{path.lstrip('/')}", params)
+
+    def anilist(self, mal_id: int) -> dict[str, Any] | None:
+        wait = self.anilist_delay - (time.monotonic() - self.last_anilist)
+        if wait > 0:
+            time.sleep(wait)
+        body = {"query": ANILIST_QUERY, "variables": {"malId": mal_id}}
+        for attempt in range(self.retries):
+            try:
+                response = self.session.post(self.anilist_url, json=body, timeout=self.timeout)
+                self.last_anilist = time.monotonic()
+                if response.status_code == 429:
+                    time.sleep(float(response.headers.get("Retry-After", 5)))
+                    continue
+                if response.status_code in (500, 502, 503, 504):
+                    time.sleep(min(2 ** attempt, 30))
+                    continue
+                response.raise_for_status()
+                raw = response.json()
+                if raw.get("errors"):
+                    raise RuntimeError(f"AniList GraphQL: {raw['errors']}")
+                return (raw.get("data") or {}).get("Media")
+            except (requests.RequestException, ValueError, RuntimeError) as exc:
+                if attempt == self.retries - 1:
+                    print(f"[AVISO] AniList falhou para MAL ID {mal_id}: {exc}", file=sys.stderr)
+                    return None
+                time.sleep(min(2 ** attempt, 20))
+        return None
+
+
+def cache_get(con: sqlite3.Connection, table: str, mal_id: int) -> dict[str, Any] | None:
+    row = con.execute(f"SELECT payload FROM {table} WHERE mal_id=?", (mal_id,)).fetchone()
+    if not row:
+        return None
+    try:
+        return json.loads(row[0])
+    except json.JSONDecodeError:
+        return None
+
+
+def cache_put(con: sqlite3.Connection, table: str, mal_id: int, payload: dict[str, Any]) -> None:
+    con.execute(
+        f"INSERT INTO {table}(mal_id,payload,fetched_at) VALUES(?,?,?) "
+        f"ON CONFLICT(mal_id) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at",
+        (mal_id, json.dumps(payload, ensure_ascii=False), datetime.now().isoformat(timespec="seconds")),
+    )
+    con.commit()
+
+
+def payload_data(payload: dict[str, Any]) -> Any:
+    return payload.get("data", payload)
+
+
+def item_id(item: dict[str, Any]) -> int | None:
+    try:
+        return int(item.get("mal_id") or item.get("id"))
+    except (TypeError, ValueError):
+        return None
+
+
+def coletar_temporada(api: ApiClient, ano: int, season: str, limit: int) -> list[dict[str, Any]]:
+    encontrados: dict[int, dict[str, Any]] = {}
+    page = 1
+    while page <= 500:
+        payload = api.tenrai(f"seasons/{ano}/{season}", {"page": page, "limit": limit})
+        data = payload_data(payload)
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list) or not data:
+            break
+        for item in data:
+            if isinstance(item, dict):
+                mid = item_id(item)
+                if mid:
+                    encontrados[mid] = item
+        pagination = payload.get("pagination") or {}
+        last_page = pagination.get("last_visible_page")
+        if pagination.get("has_next_page") is False or (last_page and page >= int(last_page)) or len(data) < limit:
+            break
+        page += 1
+    return list(encontrados.values())
+
+
+def enriquecer_mal(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> dict[str, Any] | None:
+    cached = cache_get(con, "mal_cache", mal_id)
+    if cached:
+        return cached
+    data = payload_data(api.tenrai(f"anime/{mal_id}/full"))
+    if isinstance(data, dict):
+        cache_put(con, "mal_cache", mal_id, data)
+        return data
+    return None
+
+
+def enriquecer_anilist(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> dict[str, Any] | None:
+    cached = cache_get(con, "anilist_cache", mal_id)
+    if cached:
+        return cached
+    data = api.anilist(mal_id)
+    if isinstance(data, dict):
+        cache_put(con, "anilist_cache", mal_id, data)
+        return data
+    return None
+
+
+def idioma_por_pais(pais: str) -> str:
+    pais = (pais or "").upper()
+    if pais == "JP":
+        return "ja"
+    if pais in {"CN", "TW", "HK"}:
+        return "zh"
+    if pais == "KR":
+        return "ko"
+    return "unknown"
+
+
+def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_year: int, season: str) -> dict[str, Any]:
+    mal_id = item_id(mal) or item_id(mal.get("data", {}))
+    mal = mal.get("data", mal) if isinstance(mal.get("data"), dict) else mal
+    ani_title = (ani or {}).get("title") or {}
+    genres = texto_lista(mal.get("genres"))
+    themes = texto_lista(mal.get("themes"))
+    demographics = texto_lista(mal.get("demographics"))
+    alt_titles = texto_lista(mal.get("title_synonyms"))
+    for title in (ani or {}).get("synonyms", []) or []:
+        if isinstance(title, str) and title.strip() and title not in alt_titles:
+            alt_titles.append(title.strip())
+    title = str(mal.get("title") or ani_title.get("romaji") or "").strip()
+    title_english = str(mal.get("title_english") or ani_title.get("english") or "").strip()
+    title_japanese = str(mal.get("title_japanese") or ani_title.get("native") or "").strip()
+    country = str((ani or {}).get("countryOfOrigin") or "").upper()
+    return {
+        "mal_id": mal_id,
+        "titulo_romanizado": title,
+        "titulo_ingles": title_english,
+        "titulo_portugues": "",
+        "titulos_alternativos": alt_titles,
+        "titulo_japones": title_japanese,
+        "tipo": str(mal.get("type") or (ani or {}).get("format") or ""),
+        "episodios": mal.get("episodes"),
+        "status": str(mal.get("status") or (ani or {}).get("status") or ""),
+        "data_inicio": data_mal(mal.get("aired", {}).get("from") if isinstance(mal.get("aired"), dict) else mal.get("start_date")) or data_mal((ani or {}).get("startDate")),
+        "data_fim": data_mal(mal.get("aired", {}).get("to") if isinstance(mal.get("aired"), dict) else mal.get("end_date")) or data_mal((ani or {}).get("endDate")),
+        "ano_temporada": season_year,
+        "temporada": season,
+        "generos_mal": genres,
+        "temas_mal": themes,
+        "demografia_mal": demographics,
+        "generos_anilist": texto_lista((ani or {}).get("genres")),
+        "tags_anilist": [
+            {"nome": t.get("name", ""), "categoria": t.get("category", ""), "relevancia": t.get("rank"), "adulto": t.get("isAdult")}
+            for t in (ani or {}).get("tags", []) if isinstance(t, dict) and t.get("name")
+        ],
+        "categorias_externas": [],
+        "idioma_original": idioma_por_pais(country),
+        "pais_origem": country,
+        "classificacao_etaria": str(mal.get("rating") or "").strip(),
+        "genero_personagem": "",
+        "personagem_referencia": "",
+        "url_mal": f"https://myanimelist.net/anime/{mal_id}" if mal_id else "",
+        "url_anilist": f"https://anilist.co/anime/{(ani or {}).get('id')}" if (ani or {}).get("id") else "",
+        "motivos_revisao": [],
+        "motivos_exclusao": [],
+        "classificacao": "pendente"
+    }
+
+
+def ler_csv(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def carregar_enriquecimentos():
+    titulos: dict[int, str] = {}
+    for row in ler_csv(DATA_DIR / "titulos_portugues.csv"):
+        try:
+            if row.get("titulo_portugues", "").strip():
+                titulos[int(row["mal_id"])] = row["titulo_portugues"].strip()
+        except (ValueError, KeyError):
+            pass
+    externas: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in ler_csv(DATA_DIR / "categorias_externas.csv"):
+        try:
+            mid = int(row["mal_id"])
+            row["categorias_lista"] = [x.strip() for x in (row.get("categorias") or "").split(";") if x.strip()]
+            externas[mid].append(row)
+        except (ValueError, KeyError):
+            pass
+    genders: dict[Any, dict[str, str]] = {}
+    for row in ler_csv(DATA_DIR / "genero_personagem.csv"):
+        try:
+            if row.get("mal_id", "").strip():
+                genders[int(row["mal_id"])] = row
+            elif row.get("titulo_romanizado", "").strip():
+                genders["titulo:" + chave_titulo(row["titulo_romanizado"])] = row
+        except (ValueError, KeyError):
+            pass
+    return titulos, externas, genders
+
+
+def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    ano_final = args.ano_final or datetime.now().year
+    ano_inicial = args.ano_inicial or int(cfg["coleta"].get("ano_inicial", 2010))
+    limit = int(cfg["coleta"].get("itens_por_pagina", 100))
+    con = abrir_db()
+    api = ApiClient(cfg, os.getenv("TENRAI_SERVER_KEY"))
+    raw_by_id: dict[int, dict[str, Any]] = {}
+    seasons = args.temporadas or cfg["coleta"].get("temporadas", list(SEASONS))
+    for year in range(ano_inicial, ano_final + 1):
+        for season in seasons:
+            print(f"[COLETA] {season} {year}")
+            try:
+                items = coletar_temporada(api, year, season, limit)
+            except Exception as exc:
+                print(f"[AVISO] Falha em {season} {year}: {exc}", file=sys.stderr)
+                continue
+            for item in items:
+                mid = item_id(item)
+                if mid:
+                    item["_season_year"] = year
+                    item["_season"] = season
+                    raw_by_id[mid] = item
+            print(f"         {len(items)} itens; {len(raw_by_id)} IDs únicos")
+    titulos_pt, externas, genders = carregar_enriquecimentos()
+    overrides = load_json(OVERRIDES_PATH, {})
+    catalog: list[dict[str, Any]] = []
+    ids = sorted(raw_by_id)
+    for index, mid in enumerate(ids, 1):
+        item = raw_by_id[mid]
+        mal_detail: dict[str, Any] = item
+        if args.detalhes_mal and cfg["coleta"].get("buscar_detalhes_mal", True):
+            try:
+                mal_detail = enriquecer_mal(api, con, mid) or item
+            except Exception as exc:
+                print(f"[AVISO] Detalhes MAL {mid}: {exc}", file=sys.stderr)
+        ani = enriquecer_anilist(api, con, mid) if args.anilist and cfg["coleta"].get("enriquecer_anilist", True) else None
+        anime = normalizar_anime(mal_detail, ani, int(item["_season_year"]), str(item["_season"]))
+        if not anime.get("titulo_romanizado"):
+            anime["titulo_romanizado"] = str(item.get("title") or f"MAL {mid}")
+        anime["titulo_portugues"] = titulos_pt.get(mid, "")
+        anime["categorias_externas"] = externas.get(mid, [])
+        manual_gender = genders.get(mid) or genders.get("titulo:" + chave_titulo(anime["titulo_romanizado"])) or {}
+        anime["genero_personagem"] = manual_gender.get("genero_personagem", "")
+        anime["personagem_referencia"] = manual_gender.get("personagem", "")
+        anime["override"] = overrides.get(str(mid), {})
+        if not anime["pais_origem"]:
+            anime["motivos_revisao"].append("idioma_origem_nao_verificado")
+        catalog.append(anime)
+        if index % 50 == 0 or index == len(ids):
+            save_json(CATALOG_JSON, catalog)
+            print(f"[PROGRESSO] {index}/{len(ids)}")
+    save_json(CATALOG_JSON, catalog)
+    exportar_csv(catalog, CATALOG_CSV)
+    con.close()
+    print(f"[OK] Catálogo salvo: {len(catalog)} obras.")
+    return catalog
+
+
+def exportar_csv(rows: list[dict[str, Any]], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            out = dict(row)
+            for key in ("titulos_alternativos", "generos_mal", "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist", "categorias_externas", "motivos_revisao", "motivos_exclusao"):
+                out[key] = json.dumps(out.get(key, []), ensure_ascii=False) if isinstance(out.get(key), (list, dict)) else out.get(key, "")
+            writer.writerow(out)
+
+
+def todas_categorias(anime: dict[str, Any]) -> list[str]:
+    result = []
+    for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
+        for value in anime.get(field, []) or []:
+            if value and value not in result:
+                result.append(str(value))
+    for tag in anime.get("tags_anilist", []) or []:
+        name = tag.get("nome") if isinstance(tag, dict) else str(tag)
+        if name and name not in result:
+            result.append(name)
+    for external in anime.get("categorias_externas", []) or []:
+        for name in external.get("categorias_lista", []) or []:
+            if name and name not in result:
+                result.append(name)
+    return result
+
+
+def tem_termo(categories: Iterable[str], terms: Iterable[str]) -> list[str]:
+    found = []
+    normalized_terms = [normalizar(t) for t in terms]
+    for value in categories:
+        norm = normalizar(value)
+        if any(norm == term or term in norm for term in normalized_terms):
+            found.append(str(value))
+    return found
+
+
+def principal_romance(anime: dict[str, Any], override: dict[str, Any]) -> bool:
+    forced = override.get("categoria_principal") or override.get("primary_category")
+    if forced:
+        return normalizar(forced) == "romance"
+    genres = [normalizar(x) for x in anime.get("generos_mal", []) or []]
+    return bool(genres and genres[0] == "romance")
+
+
+def inferir_genero(anime: dict[str, Any], override: dict[str, Any]) -> str:
+    manual = normalizar(override.get("genero_personagem") or anime.get("genero_personagem") or "")
+    if manual in {"homem", "masculino", "male", "m"}:
+        return "Homem"
+    if manual in {"mulher", "feminino", "female", "f"}:
+        return "Mulher"
+    if manual in {"indefinido", "nao binario", "agenero", "sem genero"}:
+        return "Revisar_genero"
+    tags = [normalizar(t.get("nome", "")) for t in anime.get("tags_anilist", []) if isinstance(t, dict)]
+    male = any(t in {"male protagonist", "primarily male cast"} for t in tags)
+    female = any(t in {"female protagonist", "primarily female cast"} for t in tags)
+    if male and not female:
+        return "Homem"
+    if female and not male:
+        return "Mulher"
+    return "Revisar_genero"
+
+
+def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    rules = cfg["classificacao"]
+    override = anime.get("override") or {}
+    categories = todas_categorias(anime)
+    mal_genres = anime.get("generos_mal", []) or []
+    normalized_genres = [normalizar(x) for x in mal_genres]
+    excluded, review = [], []
+
+    if override.get("ignorar") is True or override.get("excluded") is True:
+        excluded.append("exclusao_manual")
+    if override.get("incluir") is True or override.get("include") is True:
+        excluded = []
+
+    language = str(override.get("idioma_original") or anime.get("idioma_original") or "unknown").lower()
+    if language in rules.get("excluir_idiomas_originais", ["zh"]):
+        excluded.append("audio_original_chines")
+    elif language == "unknown":
+        review.append("idioma_original_nao_verificado")
+        if rules.get("exigir_idioma_original_verificado"):
+            excluded.append("idioma_original_desconhecido")
+
+    blocked = rules.get("excluir_generos_e_temas", [])
+    blocked_matches = tem_termo(categories, blocked)
+    blocked_matches = [x for x in blocked_matches if normalizar(x) not in {"romance", "romantic comedy"}]
+    excluded.extend(f"categoria_bloqueada:{x}" for x in blocked_matches)
+
+    if rules.get("comedia_excluir_se_aparecer_em_qualquer_genero", True):
+        if any(g in {"comedy", "comedia"} for g in normalized_genres):
+            excluded.append("comedia_em_genero_mal")
+    if rules.get("escolar_excluir_se_aparecer_em_qualquer_categoria", True):
+        school = tem_termo(categories, ["school", "school life", "escolar", "vida escolar"])
+        if school:
+            excluded.append("escolar:" + ", ".join(school))
+
+    romance_main = principal_romance(anime, override)
+    romance_in_genres = any(g in {"romance", "romantic comedy"} for g in normalized_genres)
+    if romance_in_genres and not romance_main and rules.get("romance_secundario_excluir", True):
+        excluded.append("romance_nao_e_genero_principal")
+
+    if rules.get("kids_excluir_automaticamente", True):
+        if tem_termo(categories, ["kids", "kodomo", "for children", "infantil"]):
+            excluded.append("kids_ou_kodomo")
+    rating = normalizar(anime.get("classificacao_etaria", ""))
+    if any(x in rating for x in ["rx", "hentai", "r+", "mild nudity"]):
+        excluded.append("classificacao_adulta_mal")
+    if any(bool(tag.get("adulto")) for tag in anime.get("tags_anilist", []) if isinstance(tag, dict)):
+        excluded.append("tag_adulta_anilist")
+    if rating in [normalizar(x) for x in rules.get("classificacao_kids_para_revisao", [])]:
+        review.append("classificacao_pg_criancas_verificar_se_e_muito_infantil")
+
+    cross_species = bool(override.get("romance_entre_racas_diferentes", override.get("cross_species_romance", False)))
+    human_form = bool(override.get("outra_raca_assume_forma_humana", override.get("romance_human_form", False)))
+    if romance_main and cross_species and not human_form:
+        excluded.append("romance_entre_racas_diferentes_sem_excecao_humana")
+
+    race_folders = []
+    for folder, terms in rules.get("racas_isoladas", {}).items():
+        if tem_termo(categories, terms):
+            race_folders.append(folder)
+    for folder in override.get("racas", []) or []:
+        if folder in rules.get("racas_isoladas", {}) and folder not in race_folders:
+            race_folders.append(folder)
+
+    gender_folder = inferir_genero(anime, override)
+    main_terms = rules.get("generos_principais", []) + rules.get("temas_desejados", [])
+    main_matches = tem_termo(categories, main_terms)
+    if any(normalizar(x) in {"alchemy", "alquimia"} for x in main_matches):
+        primary = normalizar(override.get("categoria_principal") or (mal_genres[0] if mal_genres else ""))
+        if primary in {"alchemy", "alquimia"}:
+            main_matches = [x for x in main_matches if normalizar(x) not in {"alchemy", "alquimia"}]
+
+    if excluded:
+        category = "Excluido"
+    elif race_folders:
+        category = "Raca_isolada"
+    elif romance_main:
+        category = "Romance"
+    elif main_matches:
+        category = "Principal"
+    else:
+        category = "Fora_do_escopo"
+
+    anime["motivos_exclusao"] = sorted(set(excluded))
+    anime["motivos_revisao"] = sorted(set(review))
+    anime["genero_personagem"] = gender_folder
+    anime["classificacao"] = category
+    anime["categorias_desejadas_encontradas"] = main_matches
+    anime["racas_encontradas"] = race_folders
+    anime["genero_principal_estimado"] = override.get("categoria_principal") or (mal_genres[0] if mal_genres else "")
+    return anime
+
+
+def escrever_lista_csv(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields = ["mal_id", "titulo_romanizado", "titulo_ingles", "titulo_portugues", "genero_personagem", "classificacao", "genero_principal_estimado", "generos_mal", "temas_mal", "data_inicio", "status", "url_mal"]
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        for anime in rows:
+            writer.writerow({
+                "mal_id": anime.get("mal_id"),
+                "titulo_romanizado": anime.get("titulo_romanizado"),
+                "titulo_ingles": anime.get("titulo_ingles"),
+                "titulo_portugues": anime.get("titulo_portugues"),
+                "genero_personagem": anime.get("genero_personagem"),
+                "classificacao": anime.get("classificacao"),
+                "genero_principal_estimado": anime.get("genero_principal_estimado"),
+                "generos_mal": "; ".join(anime.get("generos_mal", []) or []),
+                "temas_mal": "; ".join(anime.get("temas_mal", []) or []),
+                "data_inicio": anime.get("data_inicio"),
+                "status": anime.get("status"),
+                "url_mal": anime.get("url_mal"),
+            })
+
+
+def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
+    known = set(normalizar(x) for x in cfg["classificacao"].get("generos_principais", []))
+    known.update(normalizar(x) for x in cfg["classificacao"].get("temas_desejados", []))
+    for group in cfg["classificacao"].get("racas_isoladas", {}).values():
+        known.update(normalizar(x) for x in group)
+    known.update(normalizar(x) for x in cfg["classificacao"].get("excluir_generos_e_temas", []))
+    known.update({"romance", "comedy", "comedia", "kids", "kodomo", "school", "escolar"})
+    counts: Counter[tuple[str, str]] = Counter()
+    examples: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for anime in animes:
+        for tag in anime.get("tags_anilist", []) or []:
+            if not isinstance(tag, dict):
+                continue
+            name = str(tag.get("nome") or "").strip()
+            if name and normalizar(name) not in known:
+                key = (name, str(tag.get("categoria") or "Tag AniList"))
+                counts[key] += 1
+                examples[key].add(anime.get("titulo_romanizado", ""))
+        for ext in anime.get("categorias_externas", []) or []:
+            for name in ext.get("categorias_lista", []) or []:
+                if normalizar(name) not in known:
+                    key = (name, str(ext.get("tipo") or "outro"))
+                    counts[key] += 1
+                    examples[key].add(str(ext.get("fonte") or "Fonte externa"))
+
+    with (DATA_DIR / "relatorio_categorias_extras.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["categoria_nova", "familia", "quantidade_ocorrencias", "animes_ou_fontes_exemplo"])
+        for (name, typ), count in sorted(counts.items(), key=lambda x: (-x[1], x[0][0].lower())):
+            writer.writerow([name, typ, count, " | ".join(sorted(x for x in examples[(name, typ)] if x)[:8])])
+    with (DATA_DIR / "relatorio_categorias_extras.md").open("w", encoding="utf-8") as f:
+        f.write("# Categorias extras encontradas\n\n")
+        f.write("Tags de AniList e categorias de fontes externas ainda não contempladas na taxonomia. Revise antes de adicioná-las.\n\n")
+        f.write("| Categoria | Família | Ocorrências | Exemplos |\n|---|---|---:|---|\n")
+        for (name, typ), count in sorted(counts.items(), key=lambda x: (-x[1], x[0][0].lower())):
+            ex = ", ".join(sorted(x for x in examples[(name, typ)] if x)[:4]).replace("|", "-")
+            f.write(f"| {name} | {typ} | {count} | {ex} |\n")
+
+
+def classificar(cfg: dict[str, Any]) -> None:
+    if not CATALOG_JSON.exists():
+        raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
+    animes = load_json(CATALOG_JSON, [])
+    overrides = load_json(OVERRIDES_PATH, {})
+    title_map, external_map, gender_map = carregar_enriquecimentos()
+    evaluated = []
+    for anime in animes:
+        mid = int(anime.get("mal_id") or 0)
+        anime["override"] = {**(overrides.get(str(mid), {}) or {})}
+        if mid in title_map:
+            anime["titulo_portugues"] = title_map[mid]
+        if mid in external_map:
+            anime["categorias_externas"] = external_map[mid]
+        manual_gender = gender_map.get(mid) or gender_map.get("titulo:" + chave_titulo(anime.get("titulo_romanizado", "")))
+        if manual_gender and manual_gender.get("genero_personagem"):
+            anime["genero_personagem"] = manual_gender["genero_personagem"]
+            anime["personagem_referencia"] = manual_gender.get("personagem", "")
+        evaluated.append(avaliar_anime(anime, cfg))
+
+    root = ROOT / "biblioteca"
+    subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"])
+    for gender in ["Homem", "Mulher"]:
+        for sub in subfolders:
+            (root / gender / sub).mkdir(parents=True, exist_ok=True)
+    (root / "Revisar_genero").mkdir(parents=True, exist_ok=True)
+    (root / "Revisar_idioma").mkdir(parents=True, exist_ok=True)
+
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    excluded, out_scope, lang_review, gender_review = [], [], [], []
+    for anime in evaluated:
+        if "audio_original_chines" in anime.get("motivos_exclusao", []):
+            excluded.append(anime)
+            continue
+        if anime.get("idioma_original") == "unknown":
+            lang_review.append(anime)
+        if anime.get("classificacao") == "Excluido":
+            excluded.append(anime)
+            continue
+        if anime.get("classificacao") == "Fora_do_escopo":
+            out_scope.append(anime)
+            continue
+        gender = anime.get("genero_personagem", "Revisar_genero")
+        if gender not in {"Homem", "Mulher"}:
+            gender_review.append(anime)
+            continue
+        folders = anime.get("racas_encontradas") or ["Demonio"] if anime.get("classificacao") == "Raca_isolada" else [anime["classificacao"]]
+        for folder in folders:
+            if folder in subfolders:
+                groups[f"{gender}/{folder}"].append(anime)
+
+    for gender in ["Homem", "Mulher"]:
+        for sub in subfolders:
+            escrever_lista_csv(root / gender / sub / "animes.csv", groups.get(f"{gender}/{sub}", []))
+    escrever_lista_csv(root / "Revisar_genero" / "animes.csv", gender_review)
+    escrever_lista_csv(root / "Revisar_idioma" / "animes.csv", lang_review)
+    exportar_csv(excluded, DATA_DIR / "excluidos.csv")
+    exportar_csv(out_scope, DATA_DIR / "fora_do_escopo.csv")
+    exportar_csv(gender_review, DATA_DIR / "revisar_genero.csv")
+    exportar_csv(lang_review, DATA_DIR / "revisar_idioma.csv")
+    gerar_relatorio_extras(evaluated, cfg)
+    save_json(CATALOG_JSON, evaluated)
+    exportar_csv(evaluated, CATALOG_CSV)
+
+    print(f"Obras analisadas: {len(evaluated)}")
+    print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
+    print(f"Revisar gênero: {len(gender_review)} | Revisar idioma: {len(lang_review)}")
+    for key in sorted(groups):
+        print(f"{key}: {len(groups[key])}")
+    print("Relatório: dados/relatorio_categorias_extras.md")
+
+
+def main() -> None:
+    cfg = load_json(CONFIG_PATH, {})
+    parser = argparse.ArgumentParser(description="Coletor e classificador pessoal de animes MAL")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command in ("coletar", "tudo"):
+        p = sub.add_parser(command)
+        p.add_argument("--ano-inicial", type=int, default=None)
+        p.add_argument("--ano-final", type=int, default=None)
+        p.add_argument("--temporadas", nargs="+", choices=SEASONS, default=None)
+        p.add_argument("--sem-anilist", dest="anilist", action="store_false")
+        p.add_argument("--sem-detalhes-mal", dest="detalhes_mal", action="store_false")
+        p.set_defaults(anilist=True, detalhes_mal=True)
+    sub.add_parser("classificar")
+    args = parser.parse_args()
+    if args.command in {"coletar", "tudo"}:
+        coletar(args, cfg)
+    if args.command in {"classificar", "tudo"}:
+        classificar(cfg)
+
+
+if __name__ == "__main__":
+    main()
