@@ -130,5 +130,55 @@
     "AnimesOrion",
     "AniList",
     "AnimeHunt"
-  ]
+  ],
+  "origem": {
+    "pais_padrao_sem_correspondencia": "JP",
+    "idioma_padrao_sem_correspondencia": "ja",
+    "idioma_por_pais": {
+      "JP": "ja",
+      "CN": "zh",
+      "TW": "zh",
+      "HK": "zh",
+      "KR": "ko",
+      "US": "en",
+      "GB": "en",
+      "CA": "en",
+      "AU": "en",
+      "NZ": "en",
+      "FR": "fr",
+      "BE": "fr",
+      "DE": "de",
+      "AT": "de",
+      "ES": "es",
+      "MX": "es",
+      "AR": "es",
+      "IT": "it",
+      "PT": "pt",
+      "BR": "pt",
+      "RU": "ru",
+      "IN": "hi",
+      "TH": "th",
+      "VN": "vi",
+      "ID": "id",
+      "MY": "ms",
+      "PH": "tl",
+      "SG": "en"
+    },
+    "tipo_animacao_por_pais": {
+      "JP": "anime_japones",
+      "CN": "donghua",
+      "TW": "animacao_taiwanesa",
+      "HK": "animacao_de_hong_kong",
+      "KR": "animacao_coreana",
+      "US": "animacao_estadunidense",
+      "GB": "animacao_britanica",
+      "FR": "animacao_francesa",
+      "DE": "animacao_alema",
+      "ES": "animacao_espanhola",
+      "IT": "animacao_italiana",
+      "RU": "animacao_russa",
+      "IN": "animacao_indiana",
+      "BR": "animacao_brasileira"
+    }
+  }
 }
