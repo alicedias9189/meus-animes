@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aplica formatação centralizada a vários arquivos ODS usando LibreOffice UNO."""
+"""Centraliza e ajusta automaticamente a largura das colunas de arquivos ODS via LibreOffice UNO."""
 
 from __future__ import annotations
 
@@ -86,44 +86,29 @@ def format_one(desktop, path: Path) -> None:
         used.VertJustify = uno.Enum(
             "com.sun.star.table.CellVertJustify", "CENTER"
         )
-        used.IsTextWrapped = True
+        # Sem quebra automática: cada coluna será dimensionada para mostrar
+        # o maior conteúdo de suas células e o cabeçalho em uma única linha.
+        used.IsTextWrapped = False
         used.CharHeight = 10
 
         headers = sheet.getCellRangeByPosition(0, 0, last_col, 0)
         headers.CharWeight = 150.0
         headers.CharColor = 0x1F2937
         headers.CellBackColor = 0xE8EEF7
-        headers.IsTextWrapped = True
+        headers.IsTextWrapped = False
 
-        names = [
-            sheet.getCellByPosition(col, 0).String.strip().lower()
-            for col in range(last_col + 1)
-        ]
-        widths = {
-            "titulo_romanizado": 5200,
-            "titulo_ingles": 5200,
-            "categorias": 4600,
-            "generos": 7200,
-            "tema_mal": 5600,
-            "demografia_mal": 4200,
-            "ano_temporada": 2600,
-            "tipo": 2500,
-            "episodios": 1800,
-            "status": 2600,
-            "data_inicio": 2600,
-            "data_fim": 2600,
-            "classificacao_etaria": 3000,
-            "idioma_original": 2600,
-            "pais_origem": 2200,
-            "tipo_animacao_origem": 4200,
-            "origem_status": 4200,
-        }
-        for col, name in enumerate(names):
-            column = sheet.getColumns().getByIndex(col)
-            column.Width = widths.get(name, 3500)
+        # Recalcula conteúdos antes do ajuste para também considerar células
+        # cujo valor dependa de fórmulas (caso existam em planilhas futuras).
+        doc.calculateAll()
 
-        # Linha de cabeçalho ligeiramente mais alta para os nomes das colunas.
-        sheet.getRows().getByIndex(0).Height = 850
+        # OptimalWidth considera o texto do cabeçalho e o maior conteúdo da
+        # coluna, evitando tanto cortes/quebras quanto larguras fixas excessivas.
+        columns = sheet.getColumns()
+        for col in range(last_col + 1):
+            columns.getByIndex(col).OptimalWidth = True
+
+        # Com o cabeçalho em uma única linha, a altura pode acompanhar o texto.
+        sheet.getRows().getByIndex(0).OptimalHeight = True
         doc.store()
     finally:
         doc.close(True)
