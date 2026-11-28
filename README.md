@@ -5,7 +5,7 @@ Ferramenta pessoal em Python para coletar obras sazonais do MyAnimeList desde 20
 ## Fontes
 
 - Tenrai API: catálogo público não oficial com respostas compatíveis com Jikan v4. Fornece temporadas, títulos, sinônimos, gêneros, temas, demografia, datas, status e classificação etária. Está em beta; o limite público documentado é 120 requisições/minuto e 4 requisições/segundo.
-- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. CN/TW/HK são tratados como indicador de idioma original chinês. Isso não é leitura direta da faixa de áudio. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
+- AniList GraphQL: fornece tags, gêneros, protagonistas e país de origem. A regra do catálogo presume japonês (JP/ja) quando não há país confirmado. Quando o AniList indica CN, a produção é classificada como donghua; TW, HK, KR e outros países recebem tipos de animação próprios. CN/TW/HK são tratados como indicador de idioma chinês, não como leitura direta da faixa de áudio. O país confirmado pelo AniList prevalece sobre o padrão. A documentação consultada informa uma limitação temporária de 30 requisições por minuto; por isso a coleta aguarda 2,1 segundos entre consultas.
 - Sites brasileiros: as categorias de Meus Animes, Goyabu, Animes Online CC e Animes Orion são incluídas pelo arquivo CSV de entrada. O script não faz scraping dos sites de streaming nem pesquisa versões dubladas.
 - Títulos em português: preencha o CSV de títulos localizados com nomes confirmados. O script não inventa traduções.
 
@@ -37,7 +37,7 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
     python scripts/meus_animes.py classificar
 
-O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; casos sem país de origem confirmado vão para Revisar_idioma. Cada pasta contém animes.csv.
+O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.csv.
 
 O CSV de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
@@ -48,7 +48,7 @@ O CSV de personagens já inclui os favoritos informados. Rimuru está marcado co
 3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
 4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
 5. Principal aceita ação, fantasia, aventura, magia, isekai, superpoderes, shounen, artes marciais e alquimia. Alquimia não vale sozinha como categoria principal.
-6. CN/TW/HK são excluídos como idioma chinês. Por padrão, títulos sem país confirmado não entram nas pastas até revisão.
+6. JP/ja é o padrão quando não há evidência de outro país. CN é classificado como donghua; TW e HK também são tratados como origem chinesa. KR é classificado como animação coreana e outros países recebem rótulo próprio. A regra considera o país de criação informado pelo AniList, não a faixa de áudio real. Casos sem correspondência no AniList recebem JP/ja presumido, com essa incerteza registrada.
 7. Shounen é demografia; Dungeon e Reencarnação são temas. Os campos ficam separados.
 8. O primeiro gênero MAL é apenas uma aproximação de categoria principal; corrija casos ambíguos no arquivo de overrides.
 
