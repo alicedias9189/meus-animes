@@ -892,6 +892,8 @@ def arquivar_saidas_csv_legadas() -> None:
         DATA_DIR / "revisar_genero.csv",
         DATA_DIR / "revisar_idioma.csv",
         DATA_DIR / "relatorio_categorias_extras.csv",
+        DATA_DIR / "titulos_portugues.csv",
+        DATA_DIR / "titulos_portugues.ods",
         ROOT / "catalogo_animes.csv",
         *(ROOT / "biblioteca").rglob("animes.csv")
     ]
