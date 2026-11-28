@@ -809,6 +809,30 @@ def escrever_lista_ods(path: Path, rows: list[dict[str, Any]]) -> None:
     exportar_ods(path, rows, CATALOG_FIELDS)
 
 
+def arquivar_saidas_csv_legadas() -> None:
+    """Move apenas relatórios gerados por versões antigas; nunca toca nos CSVs de entrada."""
+    candidates = [
+        DATA_DIR / "catalogo_animes.csv",
+        DATA_DIR / "excluidos.csv",
+        DATA_DIR / "fora_do_escopo.csv",
+        DATA_DIR / "revisar_genero.csv",
+        DATA_DIR / "revisar_idioma.csv",
+        DATA_DIR / "relatorio_categorias_extras.csv",
+        ROOT / "catalogo_animes.csv",
+        *(ROOT / "biblioteca").rglob("animes.csv")
+    ]
+    for source in candidates:
+        if not source.exists():
+            continue
+        destination = source.with_name(f"{source.stem}_legado{source.suffix}")
+        counter = 2
+        while destination.exists():
+            destination = source.with_name(f"{source.stem}_legado_{counter}{source.suffix}")
+            counter += 1
+        shutil.move(str(source), str(destination))
+        print(f"[ARQUIVO] {source.relative_to(ROOT)} -> {destination.relative_to(ROOT)}")
+
+
 def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     known = set(normalizar(x) for x in cfg["classificacao"].get("generos_principais", []))
     known.update(normalizar(x) for x in cfg["classificacao"].get("temas_desejados", []))
@@ -930,6 +954,7 @@ def classificar(cfg: dict[str, Any]) -> None:
     exportar_ods(DATA_DIR / "revisar_idioma.ods", lang_review, CATALOG_FIELDS)
     gerar_relatorio_extras(evaluated, cfg)
     save_json(CATALOG_JSON, evaluated)
+    arquivar_saidas_csv_legadas()
 
     print(f"Obras analisadas: {len(evaluated)}")
     print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
