@@ -518,7 +518,7 @@ def ler_planilha_ods(path_ods: Path, csv_legado: Path | None = None) -> list[dic
     return []
 
 
-def carregar_enriquecimentos():def carregar_enriquecimentos():
+def carregar_enriquecimentos():
     titulos: dict[int, str] = {}
     for row in ler_planilha_ods(DATA_DIR / "titulos_portugues.ods", DATA_DIR / "titulos_portugues.csv"):
         try:
@@ -715,7 +715,11 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         if tem_termo(categories, ["kids", "kodomo", "for children", "infantil"]):
             excluded.append("kids_ou_kodomo")
     rating = normalizar(anime.get("classificacao_etaria", ""))
-    if any(x in rating for x in ["rx", "hentai", "r+", "mild nudity"]):
+    adult_ratings = [normalizar(x) for x in rules.get(
+        "excluir_classificacao_etaria",
+        ["rx", "hentai", "r+", "18+", "r18", "adult", "nsfw"]
+    )]
+    if any(term and term in rating for term in adult_ratings) or "mild nudity" in rating:
         excluded.append("classificacao_adulta_mal")
     if any(bool(tag.get("adulto")) for tag in anime.get("tags_anilist", []) if isinstance(tag, dict)):
         excluded.append("tag_adulta_anilist")
