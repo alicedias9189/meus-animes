@@ -489,10 +489,10 @@ def linha_para_ods(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
     values = {
         "titulo_romanizado": row.get("titulo_romanizado", ""),
         "titulo_ingles": row.get("titulo_ingles", ""),
-        "categorias": row.get("categorias_desejadas_encontradas", []),
+        "categorias": juntar_valores(row.get("categorias_desejadas_encontradas", [])),
         "generos": generos_por_fonte(row),
-        "tema_mal": row.get("temas_mal", []),
-        "demografia_mal": row.get("demografia_mal", []),
+        "tema_mal": juntar_valores(row.get("temas_mal", [])),
+        "demografia_mal": juntar_valores(row.get("demografia_mal", [])),
         "ano_temporada": year_season,
         "tipo": row.get("tipo", ""),
         "episodios": row.get("episodios", ""),
