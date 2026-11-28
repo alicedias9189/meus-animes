@@ -193,7 +193,13 @@
       "nsfw",
       "mature themes",
       "explicit sexual content"
-    ]
+    ],
+    "excluir_titulos": [
+      "Wandering Son",
+      "Hourou Musuko",
+      "Zombieland Saga"
+    ],
+    "excluir_mal_ids": []
   },
   "pastas": {
     "generos_personagem": [
