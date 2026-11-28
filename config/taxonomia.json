@@ -208,8 +208,6 @@
     "excluir_classificacao_etaria": [
       "rx",
       "r+",
-      "r - 17+",
-      "r-17+",
       "18+",
       "rated 18+",
       "r18",
@@ -219,7 +217,9 @@
       "hentai",
       "nsfw",
       "mature themes",
-      "explicit sexual content"
+      "explicit sexual content",
+      "r18+",
+      "18 and over"
     ],
     "excluir_titulos": [
       "Wandering Son",
