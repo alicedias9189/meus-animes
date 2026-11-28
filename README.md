@@ -84,5 +84,5 @@ Depois vêm tipo, episódios, status, datas, classificação etária e dados de 
 - `dados/excluidos.ods`, `dados/fora_do_escopo.ods`, `dados/revisar_genero.ods`, `dados/revisar_idioma.ods`.
 - `dados/relatorio_categorias_extras.ods` e o resumo textual .md.
 
-Todos os arquivos de cada pasta usam o mesmo cabeçalho e as mesmas colunas. O CSV é utilizado apenas como arquivo temporário no processo interno de conversão; não é mantido como saída. Todas as células das planilhas ODS ficam alinhadas horizontal e verticalmente ao centro.
+Todos os arquivos de cada pasta usam o mesmo cabeçalho e as mesmas colunas. O CSV é utilizado apenas como arquivo temporário no processo interno de conversão; não é mantido como saída. Todas as células das planilhas ODS ficam alinhadas horizontal e verticalmente ao centro. A largura de cada coluna é ajustada automaticamente pelo LibreOffice com base no cabeçalho e no maior conteúdo daquela coluna; a quebra automática de linha fica desativada para manter os títulos em uma única linha e exibir os valores por inteiro, sem larguras fixas desnecessárias.
 
