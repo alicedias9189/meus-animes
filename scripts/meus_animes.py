@@ -693,6 +693,20 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         if rules.get("exigir_idioma_original_verificado"):
             excluded.append("idioma_original_desconhecido")
 
+    # Obras explicitamente indicadas pelo usuário como exemplos de narrativas a excluir.
+    excluded_ids = {int(x) for x in rules.get("excluir_mal_ids", []) if str(x).isdigit()}
+    title_candidates = [
+        anime.get("titulo_romanizado", ""),
+        anime.get("titulo_ingles", ""),
+        anime.get("titulo_portugues", ""),
+        *(anime.get("titulos_alternativos", []) or [])
+    ]
+    excluded_titles = rules.get("excluir_titulos", [])
+    if int(anime.get("mal_id") or 0) in excluded_ids:
+        excluded.append("obra_excluida_por_id_manual")
+    elif tem_termo(title_candidates, excluded_titles):
+        excluded.append("obra_excluida_por_titulo_manual")
+
     blocked = rules.get("excluir_generos_e_temas", [])
     blocked_matches = tem_termo(categories, blocked)
     blocked_matches = [x for x in blocked_matches if normalizar(x) not in {"romance", "romantic comedy"}]
