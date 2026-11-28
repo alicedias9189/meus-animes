@@ -289,3 +289,78 @@ def test_uncertain_gender_is_not_in_root_principal_catalog():
     assert result["classificacao"] == "Principal"
     assert result["pastas_aprovadas"] == ["Principal"]
     assert result["genero_personagem"] == "Revisar_genero"
+
+
+
+def test_ods_column_order_and_compact_category_header():
+    assert app.ODS_FIELDS[:7] == [
+        "titulo_romanizado",
+        "titulo_ingles",
+        "categorias",
+        "generos",
+        "tema_mal",
+        "demografia_mal",
+        "ano_temporada",
+    ]
+    assert "categorias_desejadas_encontradas" not in app.ODS_FIELDS
+
+
+def test_ods_joins_mal_and_anilist_genres_with_source_labels():
+    anime = {
+        "mal_id": 90,
+        "titulo_romanizado": "Teste",
+        "titulo_ingles": "Test",
+        "categorias_desejadas_encontradas": ["Action", "Fantasy"],
+        "generos_mal": ["Action", "Adventure"],
+        "generos_anilist": ["Fantasy", "Action"],
+        "temas_mal": ["Dungeon", "Reincarnation"],
+        "demografia_mal": ["Shounen"],
+        "ano_temporada": 2010,
+        "temporada": "fall",
+        "url_mal": "https://myanimelist.net/anime/90",
+        "motivos_exclusao": ["Horror"],
+        "tags_anilist": [{"nome": "Male Protagonist"}],
+    }
+    row = app.linha_para_ods(anime, app.ODS_FIELDS)
+    assert row["categorias"] == "Action; Fantasy"
+    assert row["generos"] == "MAL: Action; Adventure | AniList: Fantasy; Action"
+    assert row["tema_mal"] == "Dungeon; Reincarnation"
+    assert row["demografia_mal"] == "Shounen"
+    assert row["ano_temporada"] == "2010 fall"
+    assert "mal_id" not in row
+    assert "url_mal" not in row
+    assert "motivos_exclusao" not in row
+    assert "tags_anilist" not in row
+
+
+def test_anilist_query_and_normalized_record_do_not_collect_extra_titles():
+    assert "synonyms" not in app.ANILIST_QUERY.lower()
+    assert "native" not in app.ANILIST_QUERY.lower()
+    anime = app.normalizar_anime(
+        {
+            "mal_id": 90,
+            "title": "Romanized title",
+            "title_english": "English title",
+            "title_japanese": "Japanese title",
+            "title_synonyms": ["Other alias"],
+            "genres": [],
+            "themes": [],
+        },
+        {
+            "title": {
+                "romaji": "Romanized title",
+                "english": "English title",
+                "native": "Japanese title"
+            },
+            "synonyms": ["Other synonym"],
+            "genres": []
+        },
+        2010,
+        "fall",
+        CFG
+    )
+    assert anime["titulo_romanizado"] == "Romanized title"
+    assert anime["titulo_ingles"] == "English title"
+    assert "titulo_portugues" not in anime
+    assert "titulos_alternativos" not in anime
+    assert "titulo_japones" not in anime
