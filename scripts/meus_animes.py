@@ -54,7 +54,7 @@ CSV_FIELDS = [
     "temas_mal", "demografia_mal", "generos_anilist", "tags_anilist",
     "categorias_externas", "idioma_original", "pais_origem", "classificacao_etaria",
     "genero_personagem", "personagem_referencia", "url_mal", "url_anilist",
-    "motivos_revisao", "motivos_exclusao", "classificacao"
+    "motivos_revisao", "motivos_exclusao", "classificacao", "anilist_status"
 ]
 
 
@@ -134,9 +134,12 @@ class ApiClient:
         self.timeout = int(api.get("timeout_seconds", 30))
         self.retries = int(api.get("retry_attempts", 5))
         self.tenrai_delay = float(api.get("tenrai_min_interval_seconds", 0.30))
-        self.anilist_delay = float(api.get("anilist_min_interval_seconds", 1.10))
+        self.anilist_delay = float(api.get("anilist_min_interval_seconds", 2.10))
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "meus-animes-personal-catalog/1.0"})
+        self.session.headers.update({
+            "User-Agent": "meus-animes-personal-catalog/1.0",
+            "Accept": "application/json",
+        })
         if server_key:
             self.session.headers["X-Server-Key"] = server_key
         self.last_tenrai = 0.0
@@ -179,8 +182,24 @@ class ApiClient:
             try:
                 response = self.session.post(self.anilist_url, json=body, timeout=self.timeout)
                 self.last_anilist = time.monotonic()
+                if response.status_code == 404:
+                    # AniList usa 404 quando não há obra correspondente ao ID informado.
+                    # Isso não é falha transitória: não repetir a consulta.
+                    return {"__not_found__": True}
                 if response.status_code == 429:
-                    time.sleep(float(response.headers.get("Retry-After", 5)))
+                    # A documentação do AniList informa bloqueio temporário de 1 minuto.
+                    # Respeita também Retry-After e X-RateLimit-Reset quando enviados.
+                    wait_seconds = 60.0
+                    try:
+                        wait_seconds = max(wait_seconds, float(response.headers.get("Retry-After", 0)))
+                    except (TypeError, ValueError):
+                        pass
+                    try:
+                        reset_wait = float(response.headers.get("X-RateLimit-Reset", 0)) - time.time()
+                        wait_seconds = max(wait_seconds, reset_wait)
+                    except (TypeError, ValueError):
+                        pass
+                    time.sleep(max(wait_seconds, 1.0))
                     continue
                 if response.status_code in (500, 502, 503, 504):
                     time.sleep(min(2 ** attempt, 30))
@@ -265,6 +284,7 @@ def enriquecer_mal(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> dict
 def enriquecer_anilist(api: ApiClient, con: sqlite3.Connection, mal_id: int) -> dict[str, Any] | None:
     cached = cache_get(con, "anilist_cache", mal_id)
     if cached:
+        # Cache negativo evita consultar novamente IDs que o AniList não possui.
         return cached
     data = api.anilist(mal_id)
     if isinstance(data, dict):
@@ -287,6 +307,10 @@ def idioma_por_pais(pais: str) -> str:
 def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_year: int, season: str) -> dict[str, Any]:
     mal_id = item_id(mal) or item_id(mal.get("data", {}))
     mal = mal.get("data", mal) if isinstance(mal.get("data"), dict) else mal
+    anilist_not_found = bool(ani and ani.get("__not_found__"))
+    anilist_status = "nao_encontrado" if anilist_not_found else ("ok" if ani else "indisponivel_ou_nao_consultado")
+    if anilist_not_found:
+        ani = None
     ani_title = (ani or {}).get("title") or {}
     genres = texto_lista(mal.get("genres"))
     themes = texto_lista(mal.get("themes"))
@@ -331,7 +355,8 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
         "url_anilist": f"https://anilist.co/anime/{(ani or {}).get('id')}" if (ani or {}).get("id") else "",
         "motivos_revisao": [],
         "motivos_exclusao": [],
-        "classificacao": "pendente"
+        "classificacao": "pendente",
+        "anilist_status": anilist_status
     }
 
 
