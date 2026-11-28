@@ -6,13 +6,18 @@ venv/
 *.sqlite3
 *.db
 .DS_Store
+
+# Catálogo completo e relatórios gerados localmente
 dados/catalogo_animes.json
-dados/catalogo_animes.csv
-dados/relatorio_categorias_extras.csv
+dados/catalogo_completo.ods
+dados/excluidos.ods
+dados/fora_do_escopo.ods
+dados/revisar_idioma.ods
+dados/revisar_genero.ods
+dados/relatorio_categorias_extras.ods
 dados/relatorio_categorias_extras.md
-dados/revisar_idioma.csv
-dados/revisar_genero.csv
-dados/excluidos.csv
-dados/fora_do_escopo.csv
+catalogo_animes.ods
+
+# Arquivos individuais gerados pela classificação
 biblioteca/*
 !biblioteca/.gitkeep
