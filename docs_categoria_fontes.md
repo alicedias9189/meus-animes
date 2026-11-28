@@ -61,3 +61,12 @@ A lista do AnimeFire ainda inclui Ação, Artes Marciais, Aventura, Comédia, Dr
 - Shounen é demografia, não gênero narrativo; fica como filtro positivo separado.
 - Romance principal vai para pasta própria; romance secundário é excluído pelo padrão inicial.
 - País de origem CN/TW/HK é um indicador para excluir obras chinesas, mas não comprova diretamente a língua da faixa de áudio. Títulos sem país confirmado ficam fora das pastas até revisão.
+
+
+## Regra de país de origem e idioma presumido
+
+O AniList define `countryOfOrigin` como o país onde a obra foi criada, em código ISO 3166-1 alpha-2. O catálogo usa esse campo para distinguir anime japonês, donghua (CN), animação taiwanesa (TW), hong-konguesa (HK), coreana (KR) e outras origens. Referência: [AniList Media Reference](https://docs.anilist.co/reference/object/media).
+
+Quando o país não está disponível — inclusive quando o MAL ID não tem correspondência no AniList — o padrão do projeto é `JP / ja`, registrado com `origem_status=pais_japones_assumido_por_padrao_mal`. Assim, a ausência de ficha AniList não deixa mais o idioma pendente automaticamente.
+
+**Importante:** país de criação é um indicador, não uma leitura da faixa de áudio. Para os casos com país confirmado, o idioma provável é inferido por um mapa país → idioma; uma obra com áudio em outro idioma pode exigir correção em `config/overrides.json`. Use os campos `pais_origem`, `idioma_original`, `tipo_animacao_origem` e `origem_status` para revisar exceções.
