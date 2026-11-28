@@ -179,6 +179,69 @@
       "RU": "animacao_russa",
       "IN": "animacao_indiana",
       "BR": "animacao_brasileira"
+    },
+    "marcadores_pais": {
+      "CN": [
+        "donghua",
+        "chinese animation",
+        "animation china",
+        "china",
+        "chinese"
+      ],
+      "TW": [
+        "taiwanese animation",
+        "animation taiwan",
+        "taiwan"
+      ],
+      "HK": [
+        "hong kong animation",
+        "animation hong kong",
+        "hong kong"
+      ],
+      "KR": [
+        "korean animation",
+        "animation korea",
+        "south korea",
+        "korea"
+      ],
+      "US": [
+        "american animation",
+        "animation united states",
+        "united states animation"
+      ],
+      "GB": [
+        "british animation",
+        "animation united kingdom",
+        "united kingdom animation"
+      ],
+      "FR": [
+        "french animation",
+        "animation france"
+      ],
+      "DE": [
+        "german animation",
+        "animation germany"
+      ],
+      "ES": [
+        "spanish animation",
+        "animation spain"
+      ],
+      "IT": [
+        "italian animation",
+        "animation italy"
+      ],
+      "RU": [
+        "russian animation",
+        "animation russia"
+      ],
+      "IN": [
+        "indian animation",
+        "animation india"
+      ],
+      "BR": [
+        "brazilian animation",
+        "animation brazil"
+      ]
     }
   }
 }
