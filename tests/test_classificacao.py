@@ -323,7 +323,7 @@ def test_ods_joins_mal_and_anilist_genres_with_source_labels():
     }
     row = app.linha_para_ods(anime, app.ODS_FIELDS)
     assert row["categorias"] == "Action; Fantasy"
-    assert row["generos"] == "MAL: Action; Adventure | AniList: Fantasy; Action"
+    assert row["generos"] == "MAL\\nAction, Adventure\\n\\nAniList\\nFantasy, Action"
     assert row["tema_mal"] == "Dungeon; Reincarnation"
     assert row["demografia_mal"] == "Shounen"
     assert row["ano_temporada"] == "2010 fall"
@@ -402,3 +402,43 @@ def test_private_classification_columns_are_not_exported_to_ods():
         "racas_encontradas", "tags_anilist", "temporada"
     }
     assert forbidden.isdisjoint(set(app.ODS_FIELDS))
+
+
+def test_new_folder_membership_detects_only_recent_entries():
+    previous = {10, 20, 30}
+    current = {20, 30, 40, 50}
+    assert app.ids_novos_na_pasta(current, previous) == {40, 50}
+
+
+def test_season_listing_is_cached_in_sqlite():
+    import json
+    import sqlite3
+
+    con = sqlite3.connect(":memory:")
+    con.execute(
+        "CREATE TABLE season_cache (year INTEGER NOT NULL, season TEXT NOT NULL, "
+        "payload TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY(year, season))"
+    )
+
+    class FakeApi:
+        def __init__(self):
+            self.calls = 0
+
+        def tenrai(self, path, params=None):
+            self.calls += 1
+            return {
+                "data": [{"mal_id": 1001, "title": "Cached anime"}],
+                "pagination": {"has_next_page": False},
+            }
+
+    api = FakeApi()
+    first = app.coletar_temporada(api, 2010, "fall", 100, con)
+    second = app.coletar_temporada(api, 2010, "fall", 100, con)
+
+    assert first == second
+    assert api.calls == 1
+    cached = con.execute(
+        "SELECT payload FROM season_cache WHERE year=2010 AND season='fall'"
+    ).fetchone()
+    assert json.loads(cached[0])[0]["mal_id"] == 1001
+    con.close()
