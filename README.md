@@ -29,7 +29,7 @@ Coleta de 2010 até 2026:
 
     python scripts/meus_animes.py coletar --ano-inicial 2010 --ano-final 2026
 
-O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite evita consultas repetidas. As entradas e saídas de planilhas agora são ODS, geradas e lidas pelo LibreOffice Calc em modo headless. Se os modelos CSV antigos ainda existirem e o ODS correspondente estiver ausente, o programa faz uma migração única para ODS; depois disso passa a ler o ODS. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; JP/ja é assumido como padrão, salvo se houver etiqueta explícita de outro país. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
+O programa percorre as quatro temporadas, pagina resultados e remove IDs repetidos. O cache SQLite guarda as listagens sazonais, detalhes do MAL e respostas do AniList. O catálogo JSON é persistente: novas coletas acrescentam apenas IDs ainda ausentes e preservam os registros já baixados. Assim, executar novamente a classificação não consulta as APIs; executar uma nova coleta também reaproveita os dados locais e os caches. As entradas e saídas de planilhas são ODS, geradas e lidas pelo LibreOffice Calc em modo headless. Se os modelos CSV antigos ainda existirem e o ODS correspondente estiver ausente, o programa faz uma migração única para ODS; depois disso passa a ler o ODS. Quando um MAL ID não tem correspondência no AniList, o HTTP 404 é tratado como ausência de cadastro (não como falha da coleta) e o resultado negativo também fica em cache. A obra permanece no catálogo com metadados do MAL; JP/ja é assumido como padrão, salvo se houver etiqueta explícita de outro país. A primeira coleta completa pode demorar. Não execute várias instâncias ao mesmo tempo.
 
 Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-detalhes-mal usa apenas a ficha da listagem sazonal.
 
@@ -37,7 +37,7 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
     python scripts/meus_animes.py classificar
 
-O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
+O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Cada pasta contém a planilha consolidada `animes.ods` e também uma planilha `animes_ANO.ods` para cada ano presente naquela pasta. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
 
 A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
@@ -70,7 +70,7 @@ A ordem inicial das colunas é:
 1. `titulo_romanizado`
 2. `titulo_ingles`
 3. `categorias` — nome curto para as categorias desejadas encontradas.
-4. `generos` — junta os gêneros com a origem identificada: `MAL: ... | AniList: ...`.
+4. `generos` — separa os blocos MAL e AniList em linhas distintas dentro da mesma célula.
 5. `tema_mal`
 6. `demografia_mal`
 7. `ano_temporada` — por exemplo, `2010 fall`.
@@ -80,7 +80,8 @@ Depois vêm tipo, episódios, status, datas, classificação etária e dados de 
 - `catalogo_animes.ods` na raiz: somente obras aprovadas para a pasta Principal (agregado Homem + Mulher).
 - `dados/catalogo_completo.ods`: catálogo completo, inclusive obras excluídas e fora do escopo.
 - `biblioteca/Homem/Principal/animes.ods` e `biblioteca/Mulher/Principal/animes.ods`: aprovados da pasta Principal.
-- As pastas Romance, Vampiro, Lobisomem e Demonio também recebem `animes.ods` com apenas as obras aprovadas para cada categoria.
+- As pastas Romance, Vampiro, Lobisomem e Demonio também recebem `animes.ods` com apenas as obras aprovadas para cada categoria, além dos arquivos anuais `animes_ANO.ods`.
+- Quando uma obra entra em uma pasta desde a classificação anterior (por uma nova regra, override ou nova coleta), ela aparece no topo e com fonte azul. A primeira classificação cria a linha de base e não marca todo o catálogo como novo. O histórico de presença por pasta fica em `dados/historico_classificacao.json`.
 - `dados/excluidos.ods`, `dados/fora_do_escopo.ods`, `dados/revisar_genero.ods`, `dados/revisar_idioma.ods`.
 - `dados/relatorio_categorias_extras.ods` e o resumo textual .md.
 
