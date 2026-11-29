@@ -1061,6 +1061,43 @@ def exportar_pasta_com_anos(
         exportar_ods(year_path, year_rows, ODS_FIELDS, new_ids=new_ids)
 
 
+def reconstruir_historico_classificacao(
+    animes: list[dict[str, Any]],
+    subfolders: list[str],
+) -> dict[str, list[int]]:
+    """Recupera a última classificação do JSON legado na primeira execução com histórico."""
+    members: dict[str, set[int]] = defaultdict(set)
+    for anime in animes:
+        try:
+            mid = int(anime.get("mal_id") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not mid:
+            continue
+
+        classification = anime.get("classificacao")
+        approved = anime.get("pastas_aprovadas") or []
+        gender = anime.get("genero_personagem", "Revisar_genero")
+
+        if classification == "Excluido":
+            members["dados/excluidos"].add(mid)
+        elif not approved:
+            members["dados/fora_do_escopo"].add(mid)
+        elif gender not in {"Homem", "Mulher"}:
+            members["Revisar_genero"].add(mid)
+            members["dados/revisar_genero"].add(mid)
+        else:
+            for folder in approved:
+                if folder in subfolders:
+                    members[f"{gender}/{folder}"].add(mid)
+
+        if anime.get("idioma_original") == "unknown":
+            members["Revisar_idioma"].add(mid)
+            members["dados/revisar_idioma"].add(mid)
+
+    return {key: sorted(ids) for key, ids in members.items()}
+
+
 def classificar(cfg: dict[str, Any]) -> None:
     if not CATALOG_JSON.exists():
         raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
@@ -1087,6 +1124,8 @@ def classificar(cfg: dict[str, Any]) -> None:
 
     root = ROOT / "biblioteca"
     subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"])
+    if not previous_members:
+        previous_members = reconstruir_historico_classificacao(animes, subfolders)
     for gender in ["Homem", "Mulher"]:
         for sub in subfolders:
             (root / gender / sub).mkdir(parents=True, exist_ok=True)
