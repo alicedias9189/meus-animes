@@ -442,3 +442,32 @@ def test_season_listing_is_cached_in_sqlite():
     ).fetchone()
     assert json.loads(cached[0])[0]["mal_id"] == 1001
     con.close()
+
+
+def test_rebuild_previous_classification_membership_from_catalog():
+    catalog = [
+        {
+            "mal_id": 11, "classificacao": "Principal",
+            "pastas_aprovadas": ["Principal"], "genero_personagem": "Homem",
+            "idioma_original": "ja",
+        },
+        {
+            "mal_id": 12, "classificacao": "Excluido",
+            "pastas_aprovadas": [], "genero_personagem": "Mulher",
+            "idioma_original": "ja",
+        },
+        {
+            "mal_id": 13, "classificacao": "Principal",
+            "pastas_aprovadas": ["Principal"], "genero_personagem": "Revisar_genero",
+            "idioma_original": "unknown",
+        },
+    ]
+    history = app.reconstruir_historico_classificacao(
+        catalog, ["Principal", "Romance", "Vampiro"]
+    )
+    assert history["Homem/Principal"] == [11]
+    assert history["dados/excluidos"] == [12]
+    assert history["Revisar_genero"] == [13]
+    assert history["dados/revisar_genero"] == [13]
+    assert history["Revisar_idioma"] == [13]
+    assert history["dados/revisar_idioma"] == [13]
