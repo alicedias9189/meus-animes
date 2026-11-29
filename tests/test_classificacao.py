@@ -323,7 +323,7 @@ def test_ods_joins_mal_and_anilist_genres_with_source_labels():
     }
     row = app.linha_para_ods(anime, app.ODS_FIELDS)
     assert row["categorias"] == "Action; Fantasy"
-    assert row["generos"] == "MAL\\nAction, Adventure\\n\\nAniList\\nFantasy, Action"
+    assert row["generos"] == "MAL\nAction, Adventure\n\nAniList\nFantasy, Action"
     assert row["tema_mal"] == "Dungeon; Reincarnation"
     assert row["demografia_mal"] == "Shounen"
     assert row["ano_temporada"] == "2010 fall"
