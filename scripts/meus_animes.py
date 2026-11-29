@@ -38,6 +38,8 @@ CATALOG_JSON = DATA_DIR / "catalogo_animes.json"
 CATALOG_ODS = DATA_DIR / "catalogo_completo.ods"
 PRINCIPAL_ODS = ROOT / "catalogo_animes.ods"
 ODS_PENDENTES_FORMATACAO: list[Path] = []
+ODS_PENDENTES_NOVOS: dict[str, list[int]] = {}
+CLASSIFICACAO_STATE = DATA_DIR / "historico_classificacao.json"
 SEASONS = ("winter", "spring", "summer", "fall")
 
 ANILIST_QUERY = """query ($malId: Int) {
@@ -137,6 +139,7 @@ def abrir_db() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.execute("CREATE TABLE IF NOT EXISTS anilist_cache (mal_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)")
     con.execute("CREATE TABLE IF NOT EXISTS mal_cache (mal_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS season_cache (year INTEGER NOT NULL, season TEXT NOT NULL, payload TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY(year, season))")
     con.commit()
     return con
 
@@ -262,7 +265,25 @@ def item_id(item: dict[str, Any]) -> int | None:
         return None
 
 
-def coletar_temporada(api: ApiClient, ano: int, season: str, limit: int) -> list[dict[str, Any]]:
+def coletar_temporada(
+    api: ApiClient,
+    ano: int,
+    season: str,
+    limit: int,
+    con: sqlite3.Connection | None = None,
+) -> list[dict[str, Any]]:
+    if con is not None:
+        cached = con.execute(
+            "SELECT payload FROM season_cache WHERE year=? AND season=?",
+            (ano, season),
+        ).fetchone()
+        if cached:
+            try:
+                print(f"[CACHE] Temporada {season} {ano}")
+                return json.loads(cached[0])
+            except json.JSONDecodeError:
+                pass
+
     encontrados: dict[int, dict[str, Any]] = {}
     page = 1
     while page <= 500:
@@ -283,7 +304,15 @@ def coletar_temporada(api: ApiClient, ano: int, season: str, limit: int) -> list
         if pagination.get("has_next_page") is False or (last_page and page >= int(last_page)) or len(data) < limit:
             break
         page += 1
-    return list(encontrados.values())
+    result = list(encontrados.values())
+    if con is not None:
+        con.execute(
+            "INSERT INTO season_cache(year,season,payload,fetched_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(year,season) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at",
+            (ano, season, json.dumps(result, ensure_ascii=False), datetime.now().isoformat(timespec="seconds")),
+        )
+        con.commit()
+    return result
 
 
 def limpar_titulos_extras_mal(data: dict[str, Any]) -> dict[str, Any]:
@@ -530,12 +559,32 @@ def valor_para_planilha(value: Any) -> str:
     return str(value)
 
 
-def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | None = None) -> None:
-    """Gera uma planilha ODS. CSV é usado somente em pasta temporária e descartado."""
+def exportar_ods(
+    path: Path,
+    rows: list[dict[str, Any]],
+    fields: list[str] | None = None,
+    new_ids: set[int] | None = None,
+) -> None:
+    """Gera ODS; novas entradas ficam no topo e são sinalizadas pelo formatador."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if fields is None:
         fields = list(rows[0].keys()) if rows else list(ODS_FIELDS)
     fields = list(fields)
+    new_ids = new_ids or set()
+    ordered_rows = sorted(
+        rows,
+        key=lambda row: (
+            0 if int(row.get("mal_id") or 0) in new_ids else 1,
+            normalizar(row.get("titulo_romanizado") or ""),
+        ),
+    )
+    highlighted_rows = [
+        index + 1
+        for index, row in enumerate(ordered_rows)
+        if int(row.get("mal_id") or 0) in new_ids
+    ]
+    if highlighted_rows:
+        ODS_PENDENTES_NOVOS[str(path.resolve())] = highlighted_rows
     with tempfile.TemporaryDirectory(prefix="meus_animes_ods_write_") as tmp:
         temp_root = Path(tmp)
         source_dir = temp_root / "source"
@@ -546,7 +595,7 @@ def exportar_ods(path: Path, rows: list[dict[str, Any]], fields: list[str] | Non
         with csv_path.open("w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
             writer.writeheader()
-            for row in rows:
+            for row in ordered_rows:
                 writer.writerow({key: valor_para_planilha(value) for key, value in linha_para_ods(row, fields).items()})
         profile = temp_root / "lo_profile"
         profile.mkdir()
@@ -614,13 +663,24 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
     limit = int(cfg["coleta"].get("itens_por_pagina", 100))
     con = abrir_db()
     api = ApiClient(cfg, os.getenv("TENRAI_SERVER_KEY"))
+
+    # O catálogo existente é a fonte persistente. Uma nova coleta acrescenta
+    # IDs ainda ausentes, sem apagar obras obtidas em execuções anteriores.
+    existing = load_json(CATALOG_JSON, [])
+    catalog_by_id: dict[int, dict[str, Any]] = {
+        int(row["mal_id"]): row
+        for row in existing
+        if isinstance(row, dict) and str(row.get("mal_id", "")).isdigit()
+    }
+    initial_count = len(catalog_by_id)
+
     raw_by_id: dict[int, dict[str, Any]] = {}
     seasons = args.temporadas or cfg["coleta"].get("temporadas", list(SEASONS))
     for year in range(ano_inicial, ano_final + 1):
         for season in seasons:
             print(f"[COLETA] {season} {year}")
             try:
-                items = coletar_temporada(api, year, season, limit)
+                items = coletar_temporada(api, year, season, limit, con)
             except Exception as exc:
                 print(f"[AVISO] Falha em {season} {year}: {exc}", file=sys.stderr)
                 continue
@@ -630,12 +690,14 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
                     item["_season_year"] = year
                     item["_season"] = season
                     raw_by_id[mid] = item
-            print(f"         {len(items)} itens; {len(raw_by_id)} IDs únicos")
+            print(f"         {len(items)} itens; {len(raw_by_id)} IDs encontrados")
+
     externas, genders = carregar_enriquecimentos()
     overrides = load_json(OVERRIDES_PATH, {})
-    catalog: list[dict[str, Any]] = []
-    ids = sorted(raw_by_id)
-    for index, mid in enumerate(ids, 1):
+    ids_novos = [mid for mid in sorted(raw_by_id) if mid not in catalog_by_id]
+    print(f"[COLETA] {len(ids_novos)} obras ainda não existentes; {len(catalog_by_id)} preservadas.")
+
+    for index, mid in enumerate(ids_novos, 1):
         item = raw_by_id[mid]
         mal_detail: dict[str, Any] = item
         if args.detalhes_mal and cfg["coleta"].get("buscar_detalhes_mal", True):
@@ -655,15 +717,22 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
         anime["override"] = overrides.get(str(mid), {})
         if anime["idioma_original"] == "unknown":
             anime["motivos_revisao"].append("idioma_do_pais_de_origem_nao_mapeado")
-        catalog.append(anime)
-        if index % 50 == 0 or index == len(ids):
-            save_json(CATALOG_JSON, catalog)
-            print(f"[PROGRESSO] {index}/{len(ids)}")
+        catalog_by_id[mid] = anime
+
+        if index % 50 == 0 or index == len(ids_novos):
+            merged = sorted(catalog_by_id.values(), key=lambda row: int(row.get("mal_id") or 0))
+            save_json(CATALOG_JSON, merged)
+            print(f"[PROGRESSO] {index}/{len(ids_novos)} novos; catálogo total {len(merged)}")
+
+    catalog = sorted(catalog_by_id.values(), key=lambda row: int(row.get("mal_id") or 0))
     save_json(CATALOG_JSON, catalog)
     exportar_ods(CATALOG_ODS, catalog, ODS_FIELDS)
     formatar_planilhas_pendentes()
     con.close()
-    print(f"[OK] Catálogo salvo: {len(catalog)} obras.")
+    print(
+        f"[OK] Catálogo preservado: {len(catalog)} obras "
+        f"({len(catalog) - initial_count} adicionadas nesta execução)."
+    )
     return catalog
 
 
@@ -872,8 +941,14 @@ def formatar_planilhas_pendentes() -> None:
             "O Python do sistema não foi encontrado. Instale python3-uno com: "
             "sudo apt install python3-uno"
         )
-    command = [str(system_python), str(helper), *[str(path) for path in ODS_PENDENTES_FORMATACAO]]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=300)
+    with tempfile.TemporaryDirectory(prefix="meus_animes_novos_") as temp:
+        metadata = Path(temp) / "novas_linhas.json"
+        metadata.write_text(json.dumps(ODS_PENDENTES_NOVOS, ensure_ascii=False), encoding="utf-8")
+        command = [
+            str(system_python), str(helper), "--new-rows-json", str(metadata),
+            *[str(path) for path in ODS_PENDENTES_FORMATACAO],
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=300)
     if result.returncode != 0:
         raise RuntimeError(
             "Não foi possível aplicar alinhamento central às planilhas ODS. "
@@ -881,6 +956,7 @@ def formatar_planilhas_pendentes() -> None:
             f"Detalhes: {(result.stderr or result.stdout).strip()}"
         )
     ODS_PENDENTES_FORMATACAO.clear()
+    ODS_PENDENTES_NOVOS.clear()
 
 
 def arquivar_saidas_csv_legadas() -> None:
@@ -956,10 +1032,41 @@ def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) ->
             f.write(f"| {name} | {typ} | {count} | {ex} |\n")
 
 
+def ids_novos_na_pasta(current_ids: set[int], previous_ids: set[int]) -> set[int]:
+    """Retorna apenas obras que entraram na pasta desde a classificação anterior."""
+    return current_ids - previous_ids
+
+
+def exportar_pasta_com_anos(
+    path: Path,
+    rows: list[dict[str, Any]],
+    folder_key: str,
+    novos_por_pasta: dict[str, set[int]],
+) -> None:
+    """Gera a planilha consolidada e uma planilha separada para cada ano."""
+    new_ids = novos_por_pasta.get(folder_key, set())
+    exportar_ods(path, rows, ODS_FIELDS, new_ids=new_ids)
+
+    by_year: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        try:
+            year = int(row.get("ano_temporada") or 0)
+        except (TypeError, ValueError):
+            continue
+        if year:
+            by_year[year].append(row)
+
+    for year, year_rows in sorted(by_year.items()):
+        year_path = path.with_name(f"{path.stem}_{year}{path.suffix}")
+        exportar_ods(year_path, year_rows, ODS_FIELDS, new_ids=new_ids)
+
+
 def classificar(cfg: dict[str, Any]) -> None:
     if not CATALOG_JSON.exists():
         raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
     animes = load_json(CATALOG_JSON, [])
+    previous_state = load_json(CLASSIFICACAO_STATE, {})
+    previous_members = previous_state.get("pastas", {}) if isinstance(previous_state, dict) else {}
     overrides = load_json(OVERRIDES_PATH, {})
     external_map, gender_map = carregar_enriquecimentos()
     evaluated = []
@@ -968,7 +1075,6 @@ def classificar(cfg: dict[str, Any]) -> None:
         anime["override"] = {**(overrides.get(str(mid), {}) or {})}
         if mid in external_map:
             anime["categorias_externas"] = external_map[mid]
-        # Remove campos de títulos adicionais dos catálogos JSON antigos.
         anime.pop("titulo_portugues", None)
         anime.pop("titulos_alternativos", None)
         anime.pop("titulo_japones", None)
@@ -1010,7 +1116,36 @@ def classificar(cfg: dict[str, Any]) -> None:
             if folder in subfolders:
                 groups[f"{gender}/{folder}"].append(anime)
 
-    # Um catálogo principal agregado contém apenas títulos aprovados para Principal.
+    # Monta o conjunto de membros por pasta antes de exportar. A primeira
+    # classificação estabelece a linha de base; depois, somente entradas novas
+    # em cada pasta são destacadas.
+    current_members: dict[str, set[int]] = {}
+    folder_rows: dict[str, tuple[Path, list[dict[str, Any]]]] = {}
+    for gender in ["Homem", "Mulher"]:
+        for sub in subfolders:
+            key = f"{gender}/{sub}"
+            rows = groups.get(key, [])
+            folder_rows[key] = (root / gender / sub / "animes.ods", rows)
+            current_members[key] = {int(row["mal_id"]) for row in rows if row.get("mal_id")}
+
+    extra_folders = {
+        "Revisar_genero": (root / "Revisar_genero" / "animes.ods", gender_review),
+        "Revisar_idioma": (root / "Revisar_idioma" / "animes.ods", lang_review),
+        "dados/excluidos": (DATA_DIR / "excluidos.ods", excluded),
+        "dados/fora_do_escopo": (DATA_DIR / "fora_do_escopo.ods", out_scope),
+        "dados/revisar_genero": (DATA_DIR / "revisar_genero.ods", gender_review),
+        "dados/revisar_idioma": (DATA_DIR / "revisar_idioma.ods", lang_review),
+    }
+    for key, (path, rows) in extra_folders.items():
+        folder_rows[key] = (path, rows)
+        current_members[key] = {int(row["mal_id"]) for row in rows if row.get("mal_id")}
+
+    # Não marca tudo como novo na primeira execução: ela cria a linha de base.
+    novos_por_pasta: dict[str, set[int]] = {}
+    for key, current_ids in current_members.items():
+        previous_ids = set(previous_members.get(key, []))
+        novos_por_pasta[key] = ids_novos_na_pasta(current_ids, previous_ids) if key in previous_members else set()
+
     principal_rows = [
         anime for anime in evaluated
         if anime.get("classificacao") != "Excluido"
@@ -1018,22 +1153,21 @@ def classificar(cfg: dict[str, Any]) -> None:
         and "Principal" in (anime.get("pastas_aprovadas") or [])
     ]
     exportar_ods(PRINCIPAL_ODS, principal_rows, ODS_FIELDS)
-
-    # O catálogo completo fica separado do arquivo principal aprovado.
     exportar_ods(CATALOG_ODS, evaluated, ODS_FIELDS)
 
-    for gender in ["Homem", "Mulher"]:
-        for sub in subfolders:
-            escrever_lista_ods(root / gender / sub / "animes.ods", groups.get(f"{gender}/{sub}", []))
-    escrever_lista_ods(root / "Revisar_genero" / "animes.ods", gender_review)
-    escrever_lista_ods(root / "Revisar_idioma" / "animes.ods", lang_review)
-    exportar_ods(DATA_DIR / "excluidos.ods", excluded, ODS_FIELDS)
-    exportar_ods(DATA_DIR / "fora_do_escopo.ods", out_scope, ODS_FIELDS)
-    exportar_ods(DATA_DIR / "revisar_genero.ods", gender_review, ODS_FIELDS)
-    exportar_ods(DATA_DIR / "revisar_idioma.ods", lang_review, ODS_FIELDS)
+    for key, (path, rows) in folder_rows.items():
+        exportar_pasta_com_anos(path, rows, key, novos_por_pasta)
+
     gerar_relatorio_extras(evaluated, cfg)
     save_json(CATALOG_JSON, evaluated)
     formatar_planilhas_pendentes()
+
+    # Atualiza o histórico somente depois de todas as planilhas terem sido
+    # geradas e formatadas. Assim, uma falha não consome os destaques pendentes.
+    save_json(CLASSIFICACAO_STATE, {
+        "atualizado_em": datetime.now().isoformat(timespec="seconds"),
+        "pastas": {key: sorted(ids) for key, ids in current_members.items()},
+    })
     arquivar_saidas_csv_legadas()
 
     print(f"Obras analisadas: {len(evaluated)}")
@@ -1044,6 +1178,7 @@ def classificar(cfg: dict[str, Any]) -> None:
     print("Catálogo aprovado Principal: catalogo_animes.ods")
     print("Catálogo completo: dados/catalogo_completo.ods")
     print("Relatório: dados/relatorio_categorias_extras.ods")
+
 
 
 def main() -> None:
