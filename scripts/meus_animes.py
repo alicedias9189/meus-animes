@@ -485,10 +485,10 @@ def generos_por_fonte(anime: dict[str, Any]) -> str:
     mal = ", ".join(str(value) for value in anime.get("generos_mal", []) or [] if value)
     ani = ", ".join(str(value) for value in anime.get("generos_anilist", []) or [] if value)
     if mal:
-        partes.append(f"MAL\\n{mal}")
+        partes.append(f"MAL\n{mal}")
     if ani:
-        partes.append(f"AniList\\n{ani}")
-    return "\\n\\n".join(partes)
+        partes.append(f"AniList\n{ani}")
+    return "\n\n".join(partes)
 
 
 def linha_para_ods(row: dict[str, Any], fields: list[str]) -> dict[str, Any]:
