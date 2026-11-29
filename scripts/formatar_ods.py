@@ -56,7 +56,7 @@ def connect_to_office(port: int):
     raise RuntimeError(f"Não foi possível conectar ao LibreOffice: {last_error}")
 
 
-def format_one(desktop, path: Path) -> None:
+def format_one(desktop, path: Path, highlighted_rows: list[int] | None = None) -> None:
     url = uno.systemPathToFileUrl(str(path.resolve()))
     doc = desktop.loadComponentFromURL(
         url,
@@ -110,13 +110,30 @@ def format_one(desktop, path: Path) -> None:
         # Ajusta a altura de todas as linhas para exibir células com quebras
         # internas (como os blocos MAL e AniList na coluna de gêneros).
         used.Rows.OptimalHeight = True
+
+        # Entradas recém-adicionadas a esta pasta ficam em azul e negrito.
+        for row_index in highlighted_rows or []:
+            if 0 <= row_index <= last_row:
+                row_range = sheet.getCellRangeByPosition(0, row_index, last_col, row_index)
+                row_range.CharColor = 0x1565C0
+                row_range.CharWeight = 150.0
+
         doc.store()
     finally:
         doc.close(True)
 
 
 def main() -> int:
-    paths = [Path(item).expanduser().resolve() for item in sys.argv[1:]]
+    args = list(sys.argv[1:])
+    highlighted_by_path: dict[str, list[int]] = {}
+    if len(args) >= 2 and args[0] == "--new-rows-json":
+        metadata_path = Path(args[1]).expanduser()
+        if metadata_path.exists():
+            import json
+            highlighted_by_path = json.loads(metadata_path.read_text(encoding="utf-8"))
+        args = args[2:]
+
+    paths = [Path(item).expanduser().resolve() for item in args]
     paths = [path for path in paths if path.exists()]
     if not paths:
         return 0
@@ -145,7 +162,7 @@ def main() -> int:
         try:
             desktop = connect_to_office(port)
             for path in paths:
-                format_one(desktop, path)
+                format_one(desktop, path, highlighted_by_path.get(str(path.resolve()), []))
                 print(f"[ODS] Centralizado: {path.name}")
         finally:
             process.terminate()
