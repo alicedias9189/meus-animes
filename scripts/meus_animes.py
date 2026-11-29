@@ -1104,6 +1104,11 @@ def classificar(cfg: dict[str, Any]) -> None:
     animes = load_json(CATALOG_JSON, [])
     previous_state = load_json(CLASSIFICACAO_STATE, {})
     previous_members = previous_state.get("pastas", {}) if isinstance(previous_state, dict) else {}
+    root = ROOT / "biblioteca"
+    subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"])
+    if not previous_members:
+        # Captura a classificação anterior antes de avaliar e sobrescrever os campos.
+        previous_members = reconstruir_historico_classificacao(animes, subfolders)
     overrides = load_json(OVERRIDES_PATH, {})
     external_map, gender_map = carregar_enriquecimentos()
     evaluated = []
@@ -1122,10 +1127,6 @@ def classificar(cfg: dict[str, Any]) -> None:
             anime["personagem_referencia"] = manual_gender.get("personagem", "")
         evaluated.append(avaliar_anime(anime, cfg))
 
-    root = ROOT / "biblioteca"
-    subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"])
-    if not previous_members:
-        previous_members = reconstruir_historico_classificacao(animes, subfolders)
     for gender in ["Homem", "Mulher"]:
         for sub in subfolders:
             (root / gender / sub).mkdir(parents=True, exist_ok=True)
