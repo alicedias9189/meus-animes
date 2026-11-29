@@ -571,12 +571,11 @@ def exportar_ods(
         fields = list(rows[0].keys()) if rows else list(ODS_FIELDS)
     fields = list(fields)
     new_ids = new_ids or set()
+    # A ordenação é estável: apenas move as novidades para o topo e
+    # preserva a ordem original dos demais registros.
     ordered_rows = sorted(
         rows,
-        key=lambda row: (
-            0 if int(row.get("mal_id") or 0) in new_ids else 1,
-            normalizar(row.get("titulo_romanizado") or ""),
-        ),
+        key=lambda row: 0 if int(row.get("mal_id") or 0) in new_ids else 1,
     )
     highlighted_rows = [
         index + 1
