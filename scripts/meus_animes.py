@@ -1055,9 +1055,18 @@ def exportar_pasta_com_anos(
         if year:
             by_year[year].append(row)
 
+    expected_year_files = set()
     for year, year_rows in sorted(by_year.items()):
         year_path = path.with_name(f"{path.stem}_{year}{path.suffix}")
+        expected_year_files.add(year_path.resolve())
         exportar_ods(year_path, year_rows, ODS_FIELDS, new_ids=new_ids)
+
+    # Remove somente planilhas anuais geradas anteriormente para anos que já
+    # não possuem obras nesta pasta, evitando saídas antigas e desatualizadas.
+    pattern = re.compile(rf"^{re.escape(path.stem)}_\\d{{4}}{re.escape(path.suffix)}$")
+    for old_file in path.parent.glob(f"{path.stem}_????{path.suffix}"):
+        if pattern.fullmatch(old_file.name) and old_file.resolve() not in expected_year_files:
+            old_file.unlink()
 
 
 def reconstruir_historico_classificacao(
