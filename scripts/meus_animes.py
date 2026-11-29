@@ -1207,8 +1207,8 @@ def classificar(cfg: dict[str, Any]) -> None:
         exportar_pasta_com_anos(path, rows, key, novos_por_pasta)
 
     gerar_relatorio_extras(evaluated, cfg)
-    save_json(CATALOG_JSON, evaluated)
     formatar_planilhas_pendentes()
+    save_json(CATALOG_JSON, evaluated)
 
     # Atualiza o histórico somente depois de todas as planilhas terem sido
     # geradas e formatadas. Assim, uma falha não consome os destaques pendentes.
