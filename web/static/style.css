@@ -425,10 +425,6 @@ html[data-theme="dark"] .topbar {
 }
 html[data-theme="dark"] .breadcrumb { color: #a8b4c4; }
 html[data-theme="dark"] .breadcrumb span { color: #536174; }
-html[data-theme="dark"] h1,
-html[data-theme="dark"] .total-number { color: #e7edf5; }
-html[data-theme="dark"] .page-heading p,
-html[data-theme="dark"] .total-label,
 html[data-theme="dark"] .results-line { color: #98a6b8; }
 
 html[data-theme="dark"] .search-box,
