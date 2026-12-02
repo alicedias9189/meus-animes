@@ -24,7 +24,8 @@
     "generos_principais": [
       "action",
       "fantasy",
-      "adventure"
+      "adventure",
+      "drama"
     ],
     "temas_desejados": [
       "magic",
@@ -36,7 +37,6 @@
       "shounen"
     ],
     "romance_genero_principal": "romance",
-    "comedia_excluir_se_aparecer_em_qualquer_genero": true,
     "romance_secundario_excluir": true,
     "escolar_excluir_se_aparecer_em_qualquer_categoria": true,
     "kids_excluir_automaticamente": true,
@@ -73,8 +73,6 @@
       "school",
       "school life",
       "escolar",
-      "comedy",
-      "comedia",
       "LGBT+",
       "LGBTQ",
       "LGBTQ+",
