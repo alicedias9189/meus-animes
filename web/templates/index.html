@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Meus Animes</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">MA</span>
+        <span><strong>Meus Animes</strong><small>Catálogo pessoal</small></span>
+      </a>
+      <div class="sidebar-section-title">PÁGINAS</div>
+      <nav id="page-navigation" class="page-navigation" aria-label="Páginas do catálogo">
+        <div class="nav-loading">Carregando páginas…</div>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span>
+        <span>Catálogo local</span>
+        <span class="sidebar-version">WEB</span>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <span class="brand-mark">MA</span>
+          <strong>Meus Animes</strong>
+        </div>
+        <div class="breadcrumb" id="breadcrumb">Biblioteca <span>/</span> Homem · Principal</div>
+        <div class="topbar-status"><span class="status-dot"></span> Dados do seu computador</div>
+      </header>
+
+      <section class="content-wrap">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow" id="page-group">HOMEM</div>
+            <h1 id="page-title">Principal</h1>
+            <p id="page-description">Animes organizados nesta página do catálogo.</p>
+          </div>
+          <div class="catalog-total">
+            <span class="total-number" id="catalog-total">—</span>
+            <span class="total-label">obras no catálogo</span>
+          </div>
+        </div>
+
+        <section class="toolbar" aria-label="Filtros">
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
+            <input id="search-input" type="search" placeholder="Buscar por título, gênero ou tema…" autocomplete="off">
+            <kbd>/</kbd>
+          </label>
+          <label class="year-filter">
+            <span>Ano</span>
+            <select id="year-filter"><option value="todos">Todos os anos</option></select>
+          </label>
+        </section>
+
+        <div class="results-line">
+          <span id="results-count">Carregando resultados…</span>
+          <span id="page-indicator"></span>
+        </div>
+
+        <section id="anime-list" class="anime-list" aria-live="polite">
+          <div class="loading-state"><span class="spinner"></span> Carregando catálogo…</div>
+        </section>
+        <nav class="pagination" id="pagination" aria-label="Paginação"></nav>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
