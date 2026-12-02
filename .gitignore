@@ -7,6 +7,10 @@ venv/
 *.db
 .DS_Store
 
+# Estado local do usuário: exclusões feitas pelo app web
+# Faça backup deste arquivo para preservar as remoções ao trocar de computador.
+dados/removidos_paginas.json
+
 # Catálogo completo e relatórios gerados localmente
 dados/catalogo_animes.json
 dados/catalogo_completo.ods
