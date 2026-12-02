@@ -34,11 +34,15 @@
       "super powers",
       "martial arts",
       "alchemy",
-      "shounen"
+      "shounen",
+      "reincarnation",
+      "kingdom management",
+      "dungeon",
+      "swordplay",
+      "creature taming"
     ],
     "romance_genero_principal": "romance",
     "romance_secundario_excluir": true,
-    "escolar_excluir_se_aparecer_em_qualquer_categoria": true,
     "kids_excluir_automaticamente": true,
     "classificacao_kids_para_revisao": [
       "pg - children",
@@ -70,9 +74,6 @@
       "lgbt",
       "incest",
       "incesto",
-      "school",
-      "school life",
-      "escolar",
       "LGBT+",
       "LGBTQ",
       "LGBTQ+",
@@ -233,8 +234,7 @@
       "mecha",
       "music",
       "sports",
-      "game",
-      "school"
+      "game"
     ],
     "excluir_classificacao_etaria": [
       "rx",
@@ -257,7 +257,17 @@
       "Hourou Musuko",
       "Zombieland Saga"
     ],
-    "excluir_mal_ids": []
+    "excluir_mal_ids": [],
+    "temas_contextuais": [
+      "royal affairs",
+      "politics",
+      "survival",
+      "medicine",
+      "medical",
+      "healing",
+      "healing magic",
+      "found family"
+    ]
   },
   "pastas": {
     "generos_personagem": [
