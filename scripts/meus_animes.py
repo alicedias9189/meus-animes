@@ -987,6 +987,7 @@ def arquivar_saidas_csv_legadas() -> None:
 def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) -> None:
     known = set(normalizar(x) for x in cfg["classificacao"].get("generos_principais", []))
     known.update(normalizar(x) for x in cfg["classificacao"].get("temas_desejados", []))
+    known.update(normalizar(x) for x in cfg["classificacao"].get("temas_contextuais", []))
     for group in cfg["classificacao"].get("racas_isoladas", {}).values():
         known.update(normalizar(x) for x in group)
     known.update(normalizar(x) for x in cfg["classificacao"].get("excluir_generos_e_temas", []))
