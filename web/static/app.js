@@ -297,11 +297,11 @@
         body: JSON.stringify({ page_id: state.pageId, mal_id: anime.mal_id }),
       });
       card.classList.add("removing");
-      window.setTimeout(() => {
-        card.remove();
-        loadPageCounts();
-      }, 180);
       showToast("Anime removido desta página.");
+      window.setTimeout(async () => {
+        await loadPageCounts();
+        await loadAnimes();
+      }, 180);
     } catch (error) {
       button.disabled = false;
       showToast(error.message, "error");
