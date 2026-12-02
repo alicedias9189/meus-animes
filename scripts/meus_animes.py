@@ -40,6 +40,7 @@ PRINCIPAL_ODS = ROOT / "catalogo_animes.ods"
 ODS_PENDENTES_FORMATACAO: list[Path] = []
 ODS_PENDENTES_NOVOS: dict[str, list[int]] = {}
 CLASSIFICACAO_STATE = DATA_DIR / "historico_classificacao.json"
+REMOVED_PAGES_PATH = DATA_DIR / "removidos_paginas.json"
 SEASONS = ("winter", "spring", "summer", "fall")
 
 ANILIST_QUERY = """query ($malId: Int) {
@@ -1187,6 +1188,24 @@ def classificar(cfg: dict[str, Any]) -> None:
     for key, (path, rows) in extra_folders.items():
         folder_rows[key] = (path, rows)
         current_members[key] = {int(row["mal_id"]) for row in rows if row.get("mal_id")}
+
+    # Exclusões feitas pela interface web são específicas de cada página e
+    # sobrevivem a futuras reclassificações. Os dados originais permanecem
+    # preservados no catálogo JSON e nos caches.
+    removed_pages = load_json(REMOVED_PAGES_PATH, {})
+    for key, (path, rows) in list(folder_rows.items()):
+        blocked = {
+            int(value) for value in (removed_pages.get(key, []) or [])
+            if str(value).isdigit()
+        }
+        visible_rows = [
+            row for row in rows
+            if int(row.get("mal_id") or 0) not in blocked
+        ]
+        folder_rows[key] = (path, visible_rows)
+        current_members[key] = {
+            int(row["mal_id"]) for row in visible_rows if row.get("mal_id")
+        }
 
     # Não marca tudo como novo na primeira execução: ela cria a linha de base.
     novos_por_pasta: dict[str, set[int]] = {}
