@@ -753,6 +753,53 @@ def todas_categorias(anime: dict[str, Any]) -> list[str]:
     return result
 
 
+def categorias_fora_tags_anilist(anime: dict[str, Any]) -> list[str]:
+    """Categorias de outras fontes, sem as tags com rank do AniList."""
+    result = []
+    for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
+        for value in anime.get(field, []) or []:
+            if value and value not in result:
+                result.append(str(value))
+    for external in anime.get("categorias_externas", []) or []:
+        for name in external.get("categorias_lista", []) or []:
+            if name and name not in result:
+                result.append(str(name))
+    return result
+
+
+def avaliar_regra_gore(anime: dict[str, Any], rules: dict[str, Any]) -> list[str]:
+    """Só bloqueia a tag AniList Gore a partir da relevância configurada (0–100)."""
+    threshold = float(rules.get("gore_relevancia_minima_para_excluir", 50))
+    motivos = []
+    gore_tags = [
+        tag for tag in anime.get("tags_anilist", []) or []
+        if isinstance(tag, dict) and normalizar(tag.get("nome")) == "gore"
+    ]
+
+    for tag in gore_tags:
+        relevance = tag.get("relevancia")
+        try:
+            relevance_value = float(relevance)
+        except (TypeError, ValueError):
+            relevance_value = None
+
+        # Sem rank não é possível confirmar que a relevância está abaixo de 50.
+        # Nesse caso, mantém o bloqueio por precaução.
+        if relevance_value is None:
+            motivos.append("gore_anilist_relevancia_indisponivel")
+        elif relevance_value >= threshold:
+            motivos.append(
+                f"gore_anilist_relevancia_{relevance_value:g}_maior_ou_igual_{threshold:g}"
+            )
+
+    # Um rótulo Gore vindo do MAL ou de outra fonte continua sendo bloqueado:
+    # somente a tag nativa do AniList tem o percentual/rank usado nesta regra.
+    if tem_termo(categorias_fora_tags_anilist(anime), ["gore"]):
+        motivos.append("categoria_bloqueada:Gore_fonte_sem_rank_anilist")
+
+    return motivos
+
+
 def tem_termo(categories: Iterable[str], terms: Iterable[str]) -> list[str]:
     """Compara etiquetas completas/frases sem falsos positivos por pedaços de palavra."""
     found = []
@@ -840,6 +887,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     blocked_matches = tem_termo(categories, blocked)
     blocked_matches = [x for x in blocked_matches if normalizar(x) != "romance"]
     excluded.extend(f"categoria_bloqueada:{x}" for x in blocked_matches)
+    excluded.extend(avaliar_regra_gore(anime, rules))
 
     romance_main = principal_romance(anime, override)
     romance_in_genres = any(g in {"romance", "romantic comedy"} for g in normalized_genres)
