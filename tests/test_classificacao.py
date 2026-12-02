@@ -35,9 +35,16 @@ def test_secondary_romance_is_excluded():
     assert "romance_nao_e_genero_principal" in result["motivos_exclusao"]
 
 
-def test_comedy_even_as_secondary_is_excluded():
+def test_comedy_does_not_exclude_otherwise_eligible_anime():
     result = app.avaliar_anime(make_anime(genres=["Action", "Comedy", "Fantasy"]), CFG)
-    assert result["classificacao"] == "Excluido"
+    assert result["classificacao"] == "Principal"
+    assert "comedia_em_genero_mal" not in result["motivos_exclusao"]
+
+
+def test_drama_is_a_desired_main_genre():
+    result = app.avaliar_anime(make_anime(genres=["Drama"]), CFG)
+    assert result["classificacao"] == "Principal"
+    assert "Drama" in result["categorias_desejadas_encontradas"]
 
 
 def test_school_tag_is_excluded():
