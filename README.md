@@ -79,7 +79,7 @@ O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os d
 
 ## Lista de referência e pesquisa de categorias
 
-A lista de 34 animes, sem comentários nem nomes de personagens, está em `referencias/lista_animes_referencia.txt`. A análise inicial dos gêneros, temas recorrentes, possibilidades de novas regras e fontes externas está em `referencias/analise_generos_e_fontes.md`.
+A lista de 34 animes, sem comentários nem nomes de personagens, está em `referencias/lista_animes_referencia.txt`. A análise inicial dos gêneros, temas recorrentes e fontes externas está em `referencias/analise_generos_e_fontes.md`; a avaliação dos temas candidatos e as decisões implementadas estão em `referencias/resultado_teste_temas.md`.
 
 ## Ajustes manuais
 
