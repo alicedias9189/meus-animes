@@ -36,7 +36,7 @@ Os temas contextuais só são acrescentados ao campo de categorias encontradas q
 
 A exclusão especial por School/School Life/Escolar foi removida, assim como esses termos da lista de bloqueio global e da lista de categorias fora do escopo. Uma obra com School pode agora ser classificada normalmente conforme os demais gêneros, temas e exclusões.
 
-Isso não remove outras exclusões. A ficha de Wistoria, por exemplo, apresenta School e também Gore; como Gore permanece bloqueado, a remoção da regra escolar não garante que Wistoria seja aprovado. Kumo desu ga também deve ser reavaliado com as tags efetivamente presentes no catálogo local.
+Isso não remove outras exclusões. A tag Gore do AniList passou a depender da relevância indicada pela própria fonte: valores abaixo de 50/100 não bloqueiam; valores iguais ou superiores a 50/100 bloqueiam. Sem relevância registrada, o bloqueio é mantido por precaução. Outras fontes que indiquem explicitamente Gore continuam bloqueando. Assim, Wistoria deve ser reavaliado pelo rank de Gore presente na ficha do AniList. Kumo desu ga também deve ser reavaliado com as tags efetivamente presentes no catálogo local.
 
 ## Testes automatizados adicionados
 
@@ -44,7 +44,7 @@ Isso não remove outras exclusões. A ficha de Wistoria, por exemplo, apresenta 
 - Cada tema contextual, isoladamente, deixa a obra Fora_do_escopo.
 - Os temas contextuais aparecem no resultado quando existe um gênero principal, sem mudar a regra de aprovação.
 - School não exclui uma obra que tenha outro critério positivo e, sozinho, não transforma uma obra em excluída.
-- Gore continua excluindo uma obra mesmo quando School também aparece.
+- Gore é testado pelo rank do AniList: 49/100 permite, 50/100 e 83/100 excluem; rank ausente mantém a exclusão; Guro continua bloqueado; Gore vindo de outra fonte continua bloqueado.
 - Os temas contextuais são reconhecidos pelo relatório de categorias extras, para não serem listados incorretamente como termos desconhecidos.
 
 ## Fontes de verificação
