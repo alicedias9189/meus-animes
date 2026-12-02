@@ -13,7 +13,11 @@ def make_anime(genres=None, tags=None, language="ja", gender="Homem"):
         "mal_id": 1, "titulo_romanizado": "Teste",
         "generos_mal": genres if genres is not None else ["Action", "Fantasy"],
         "temas_mal": [], "demografia_mal": [], "generos_anilist": [],
-        "tags_anilist": [{"nome": t, "categoria": "Theme", "adulto": False} for t in (tags or [])],
+        "tags_anilist": [
+            dict(t) if isinstance(t, dict)
+            else {"nome": t, "categoria": "Theme", "adulto": False}
+            for t in (tags or [])
+        ],
         "idioma_original": language, "classificacao_etaria": "PG-13",
         "genero_personagem": gender, "override": {}
     }
@@ -72,6 +76,61 @@ def test_other_global_exclusions_still_apply_with_school_tag():
     result = app.avaliar_anime(make_anime(tags=["School", "Gore"]), CFG)
     assert result["classificacao"] == "Excluido"
     assert any("gore" in m.lower() for m in result["motivos_exclusao"])
+
+
+def test_gore_anilist_tag_below_50_percent_does_not_exclude():
+    result = app.avaliar_anime(
+        make_anime(tags=[{"nome": "Gore", "categoria": "Theme", "relevancia": 49, "adulto": False}]),
+        CFG
+    )
+    assert result["classificacao"] == "Principal"
+    assert not any("gore" in reason.lower() for reason in result["motivos_exclusao"])
+
+
+def test_gore_anilist_tag_at_50_percent_still_excludes():
+    result = app.avaliar_anime(
+        make_anime(tags=[{"nome": "Gore", "categoria": "Theme", "relevancia": 50, "adulto": False}]),
+        CFG
+    )
+    assert result["classificacao"] == "Excluido"
+    assert "gore_anilist_relevancia_50_maior_ou_igual_50" in result["motivos_exclusao"]
+
+
+def test_gore_anilist_tag_above_50_percent_excludes():
+    result = app.avaliar_anime(
+        make_anime(tags=[{"nome": "Gore", "categoria": "Theme", "relevancia": 83, "adulto": False}]),
+        CFG
+    )
+    assert result["classificacao"] == "Excluido"
+
+
+def test_gore_anilist_tag_without_rank_is_excluded_conservatively():
+    result = app.avaliar_anime(make_anime(tags=["Gore"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert "gore_anilist_relevancia_indisponivel" in result["motivos_exclusao"]
+
+
+def test_gore_from_non_anilist_source_remains_excluded():
+    anime = make_anime(tags=[
+        {"nome": "Gore", "categoria": "Theme", "relevancia": 20, "adulto": False}
+    ])
+    anime["categorias_externas"] = [
+        {"fonte": "Fonte externa", "categorias_lista": ["Gore"]}
+    ]
+    result = app.avaliar_anime(anime, CFG)
+    assert result["classificacao"] == "Excluido"
+    assert "categoria_bloqueada:Gore_fonte_sem_rank_anilist" in result["motivos_exclusao"]
+
+
+def test_guro_remains_a_global_exclusion():
+    result = app.avaliar_anime(make_anime(tags=["Guro"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert any("guro" in reason.lower() for reason in result["motivos_exclusao"])
+
+
+def test_gore_threshold_is_configured_at_50_percent():
+    assert CFG["classificacao"]["gore_relevancia_minima_para_excluir"] == 50
+    assert "gore" not in [app.normalizar(x) for x in CFG["classificacao"]["excluir_generos_e_temas"]]
 
 
 def test_new_candidate_themes_can_approve_principal():
