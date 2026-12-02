@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>Meus Animes</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
@@ -33,7 +33,10 @@
           <strong>Meus Animes</strong>
         </div>
         <div class="breadcrumb" id="breadcrumb">Biblioteca <span>/</span> Homem · Principal</div>
-        <div class="topbar-status"><span class="status-dot"></span> Dados do seu computador</div>
+        <div class="header-actions">
+          <div class="topbar-status"><span class="status-dot"></span> Dados do seu computador</div>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema escuro" title="Ativar tema escuro"></button>
+        </div>
       </header>
 
       <nav id="mobile-page-navigation" class="mobile-page-navigation" aria-label="Páginas do catálogo no celular"></nav>
