@@ -336,6 +336,8 @@ kbd {
 .pagination-button:disabled { opacity: .4; cursor: not-allowed; }
 .pagination-label { color: #8d99a7; font-size: 11px; font-variant-numeric: tabular-nums; }
 
+.mobile-page-navigation { display: none; }
+
 .toast {
   position: fixed;
   right: 24px;
@@ -367,6 +369,34 @@ kbd {
   .main-content { margin-left: 0; }
   .topbar { height: 58px; padding: 0 17px; justify-content: flex-end; }
   .mobile-brand { display: flex; margin-right: auto; }
+  .mobile-page-navigation {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 10px 15px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: thin;
+    position: sticky;
+    top: 58px;
+    z-index: 3;
+  }
+  .mobile-page-chip {
+    flex: 0 0 auto;
+    border: 1px solid #e3e8ee;
+    color: #637286;
+    background: #fff;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .mobile-page-chip.active {
+    color: #a94d2c;
+    background: #fff1eb;
+    border-color: #f3c8b8;
+    font-weight: 750;
+  }
   .breadcrumb, .topbar-status { display: none; }
   .content-wrap { padding: 27px 16px 42px; }
   .page-heading { align-items: flex-start; margin-bottom: 21px; }
