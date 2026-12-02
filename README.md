@@ -41,6 +41,30 @@ O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobiso
 
 A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
+## Aplicação web
+
+O catálogo também pode ser navegado em uma interface web local, sem abrir as planilhas. As páginas Homem/Principal, Homem/Romance, Homem/Vampiro, Homem/Lobisomem, Homem/Demonio e suas equivalentes em Mulher substituem a navegação por pastas na interface. Há também páginas para Revisar gênero, Revisar idioma, Fora do escopo e Excluídos.
+
+Instale as dependências (Flask será instalado junto):
+
+    pip install -r requirements.txt
+
+Depois de concluir a coleta e executar a classificação ao menos uma vez, inicie o aplicativo:
+
+    python web/app.py
+
+Abra no navegador:
+
+    http://127.0.0.1:8000
+
+A interface permite pesquisar títulos, gêneros e temas, filtrar por ano e navegar em páginas de resultados. A lista é paginada e não carrega o catálogo inteiro de uma vez.
+
+### Remover um anime de uma página
+
+O botão de lixeira remove o resultado somente da página atual. A remoção é registrada em `dados/removidos_paginas.json` usando o MAL ID e o identificador da página. O classificador consulta esse arquivo em toda execução, então o anime não volta à mesma página quando as regras são alteradas ou uma nova classificação é gerada. Se a obra estiver em outra página, continuará aparecendo nela até ser removida também daquela página.
+
+O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os dados das fontes são preservados; a remoção é uma exclusão de exibição por página, não uma eliminação irreversível dos metadados. Faça backup de `dados/removidos_paginas.json` junto com o catálogo e o cache SQLite: esse arquivo contém as escolhas de remoção feitas pela interface. O servidor escuta apenas em `127.0.0.1` por padrão.
+
 ## Regras iniciais
 
 1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto/+18, incesto, comédia em qualquer posição dos gêneros, escolar, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.).
