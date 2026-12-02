@@ -68,6 +68,12 @@ def test_school_is_not_in_global_exclusions():
     assert "school" not in out_of_scope
 
 
+def test_other_global_exclusions_still_apply_with_school_tag():
+    result = app.avaliar_anime(make_anime(tags=["School", "Gore"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert any("gore" in m.lower() for m in result["motivos_exclusao"])
+
+
 def test_new_candidate_themes_can_approve_principal():
     for tag in [
         "Reincarnation",
