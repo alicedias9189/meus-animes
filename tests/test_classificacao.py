@@ -471,3 +471,29 @@ def test_rebuild_previous_classification_membership_from_catalog():
     assert history["dados/revisar_genero"] == [13]
     assert history["Revisar_idioma"] == [13]
     assert history["dados/revisar_idioma"] == [13]
+
+
+def test_classification_removal_registry_filters_only_the_selected_page():
+    rows = [
+        {"mal_id": 501, "titulo_romanizado": "Removido"},
+        {"mal_id": 502, "titulo_romanizado": "Mantido"},
+    ]
+    visible = app.filtrar_removidos_pagina(
+        rows,
+        "Homem/Principal",
+        {"Homem/Principal": [501]},
+    )
+    assert [row["mal_id"] for row in visible] == [502]
+
+
+def test_classification_removal_registry_supports_special_page_aliases():
+    rows = [
+        {"mal_id": 601, "titulo_romanizado": "Removido"},
+        {"mal_id": 602, "titulo_romanizado": "Mantido"},
+    ]
+    visible = app.filtrar_removidos_pagina(
+        rows,
+        "Excluidos",
+        {"dados/excluidos": [601]},
+    )
+    assert [row["mal_id"] for row in visible] == [602]
