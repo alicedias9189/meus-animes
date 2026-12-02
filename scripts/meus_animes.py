@@ -841,11 +841,6 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     blocked_matches = [x for x in blocked_matches if normalizar(x) != "romance"]
     excluded.extend(f"categoria_bloqueada:{x}" for x in blocked_matches)
 
-    if rules.get("escolar_excluir_se_aparecer_em_qualquer_categoria", True):
-        school = tem_termo(categories, ["school", "school life", "escolar", "vida escolar"])
-        if school:
-            excluded.append("escolar:" + ", ".join(school))
-
     romance_main = principal_romance(anime, override)
     romance_in_genres = any(g in {"romance", "romantic comedy"} for g in normalized_genres)
     if romance_in_genres and not romance_main and rules.get("romance_secundario_excluir", True):
@@ -886,6 +881,13 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         primary = normalizar(override.get("categoria_principal") or (mal_genres[0] if mal_genres else ""))
         if primary in {"alchemy", "alquimia"}:
             main_matches = [x for x in main_matches if normalizar(x) not in {"alchemy", "alquimia"}]
+
+    # Temas contextuais descrevem obras já compatíveis, mas não aprovam sozinhos.
+    # Isso evita que política, sobrevivência ou found family sejam critérios amplos
+    # sem um gênero ou tema principal que sustente a entrada em Principal.
+    if main_matches:
+        context_matches = tem_termo(categories, rules.get("temas_contextuais", []))
+        main_matches.extend(x for x in context_matches if x not in main_matches)
 
     # A mesma política de exclusão vale para TODAS as pastas.
     # Um título pode aparecer em mais de uma pasta isolada (ex.: Romance e Vampiro),
