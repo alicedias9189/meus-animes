@@ -841,9 +841,6 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     blocked_matches = [x for x in blocked_matches if normalizar(x) != "romance"]
     excluded.extend(f"categoria_bloqueada:{x}" for x in blocked_matches)
 
-    if rules.get("comedia_excluir_se_aparecer_em_qualquer_genero", True):
-        if any(g in {"comedy", "comedia"} for g in normalized_genres):
-            excluded.append("comedia_em_genero_mal")
     if rules.get("escolar_excluir_se_aparecer_em_qualquer_categoria", True):
         school = tem_termo(categories, ["school", "school life", "escolar", "vida escolar"])
         if school:
