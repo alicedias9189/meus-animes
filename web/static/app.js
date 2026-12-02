@@ -20,6 +20,7 @@
   const yearFilter = $("#year-filter");
   const resultsCount = $("#results-count");
   const pagination = $("#pagination");
+  const themeButton = $("#theme-toggle");
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -55,22 +56,65 @@
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
-    const paths = name === "trash"
-      ? [
-          ["path", { d: "M3 6h18" }],
-          ["path", { d: "M8 6V4h8v2" }],
-          ["path", { d: "m19 6-1 14H6L5 6" }],
-          ["path", { d: "M10 11v5M14 11v5" }],
-        ]
-      : [
-          ["path", { d: "m9 18 6-6-6-6" }],
-        ];
-    for (const [tag, attrs] of paths) {
+    const shapes = {
+      trash: [
+        ["path", { d: "M3 6h18" }],
+        ["path", { d: "M8 6V4h8v2" }],
+        ["path", { d: "m19 6-1 14H6L5 6" }],
+        ["path", { d: "M10 11v5M14 11v5" }],
+      ],
+      sun: [
+        ["circle", { cx: "12", cy: "12", r: "4" }],
+        ["path", { d: "M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" }],
+      ],
+      moon: [
+        ["path", { d: "M20.9 13.1A8.5 8.5 0 0 1 10.9 3.1 8.5 8.5 0 1 0 20.9 13.1Z" }],
+      ],
+      arrow: [
+        ["path", { d: "m9 18 6-6-6-6" }],
+      ],
+    };
+    for (const [tag, attrs] of (shapes[name] || shapes.arrow)) {
       const child = document.createElementNS("http://www.w3.org/2000/svg", tag);
       for (const [key, value] of Object.entries(attrs)) child.setAttribute(key, value);
       svg.appendChild(child);
     }
     return svg;
+  }
+
+  function applyTheme(theme, persist = true) {
+    const selected = theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = selected;
+    const isDark = selected === "dark";
+    themeButton.replaceChildren(icon(isDark ? "sun" : "moon"));
+    themeButton.setAttribute("aria-label", isDark ? "Ativar tema claro" : "Ativar tema escuro");
+    themeButton.title = isDark ? "Ativar tema claro" : "Ativar tema escuro";
+    if (persist) {
+      try {
+        window.localStorage.setItem("meus-animes-theme", selected);
+      } catch (error) {
+        // A interface continua utilizável mesmo quando o navegador bloqueia armazenamento.
+      }
+    }
+  }
+
+  function initializeTheme() {
+    let saved = "light";
+    try {
+      const preference = window.localStorage.getItem("meus-animes-theme");
+      if (preference === "dark" || preference === "light") {
+        saved = preference;
+      } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+        saved = "dark";
+      }
+    } catch (error) {
+      // Usa tema claro como padrão quando localStorage não está disponível.
+    }
+    applyTheme(saved, false);
+    themeButton.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      applyTheme(next);
+    });
   }
 
   function renderNavigation() {
@@ -402,5 +446,6 @@
     }
   });
 
+  initializeTheme();
   initialize();
 })();
