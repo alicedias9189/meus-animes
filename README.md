@@ -67,11 +67,11 @@ O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os d
 
 ## Regras iniciais
 
-1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto/+18, incesto, escolar, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.).
+1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto/+18, incesto, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.). Escola/School não é mais um veto; funciona apenas como informação contextual.
 2. Romance como primeiro gênero MAL (ou override) vai para Romance. Romance secundário é excluído por padrão.
 3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
 4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
-5. Principal aceita ação, fantasia, aventura e drama, além de temas como magia, isekai, superpoderes, shounen, artes marciais e alquimia. Alquimia não vale sozinha como categoria principal. Comédia não é motivo de exclusão: sua presença é neutra e não aprova nem reprova uma obra por si só.
+5. Principal aceita ação, fantasia, aventura e drama, além de temas como magia, isekai, superpoderes, shounen, artes marciais, alquimia, reencarnação, administração de reino, dungeon, swordplay e domesticação de criaturas. Royal Affairs, Politics, Survival, Medicine/Healing e Found Family são contextuais: aparecem na ficha de uma obra já compatível, mas não aprovam sozinhos. Alquimia não vale sozinha como categoria principal. Comédia não é motivo de exclusão: sua presença é neutra e não aprova nem reprova uma obra por si só.
 6. JP/ja é o padrão quando não há evidência de outro país. CN é classificado como donghua; TW e HK também são tratados como origem chinesa. KR é classificado como animação coreana e outros países recebem rótulo próprio. A regra considera o país de criação informado pelo AniList, não a faixa de áudio real. Casos sem correspondência no AniList recebem JP/ja presumido, com essa incerteza registrada.
 7. Shounen é demografia; Dungeon e Reencarnação são temas. Os campos ficam separados.
 8. O primeiro gênero MAL é apenas uma aproximação de categoria principal; corrija casos ambíguos no arquivo de overrides.
