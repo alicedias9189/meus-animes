@@ -92,6 +92,21 @@
       }
       navigation.appendChild(group);
     }
+
+    const mobileNavigation = $("#mobile-page-navigation");
+    if (mobileNavigation) {
+      mobileNavigation.replaceChildren();
+      for (const page of state.pages) {
+        const button = element(
+          "button",
+          "mobile-page-chip" + (page.id === state.pageId ? " active" : ""),
+          page.label
+        );
+        button.type = "button";
+        button.addEventListener("click", () => openPage(page.id));
+        mobileNavigation.appendChild(button);
+      }
+    }
   }
 
   function currentDefinition() {
