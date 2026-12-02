@@ -11,7 +11,7 @@ CFG = app.load_json(ROOT / "config" / "taxonomia.json", {})
 def make_anime(genres=None, tags=None, language="ja", gender="Homem"):
     return {
         "mal_id": 1, "titulo_romanizado": "Teste",
-        "generos_mal": genres or ["Action", "Fantasy"],
+        "generos_mal": genres if genres is not None else ["Action", "Fantasy"],
         "temas_mal": [], "demografia_mal": [], "generos_anilist": [],
         "tags_anilist": [{"nome": t, "categoria": "Theme", "adulto": False} for t in (tags or [])],
         "idioma_original": language, "classificacao_etaria": "PG-13",
@@ -47,8 +47,65 @@ def test_drama_is_a_desired_main_genre():
     assert "Drama" in result["categorias_desejadas_encontradas"]
 
 
-def test_school_tag_is_excluded():
-    assert app.avaliar_anime(make_anime(tags=["School"]), CFG)["classificacao"] == "Excluido"
+def test_school_tag_does_not_exclude_an_otherwise_eligible_anime():
+    result = app.avaliar_anime(make_anime(tags=["School"]), CFG)
+    assert result["classificacao"] == "Principal"
+    assert not any(m.startswith("escolar:") for m in result["motivos_exclusao"])
+
+
+def test_school_tag_alone_is_out_of_scope_not_excluded():
+    result = app.avaliar_anime(make_anime(genres=[], tags=["School"]), CFG)
+    assert result["classificacao"] == "Fora_do_escopo"
+    assert result["motivos_exclusao"] == []
+
+
+def test_school_is_not_in_global_exclusions():
+    blocked = [app.normalizar(x) for x in CFG["classificacao"]["excluir_generos_e_temas"]]
+    out_of_scope = [app.normalizar(x) for x in CFG["classificacao"]["categorias_fora_do_escopo"]]
+    assert "school" not in blocked
+    assert "school life" not in blocked
+    assert "escolar" not in blocked
+    assert "school" not in out_of_scope
+
+
+def test_new_candidate_themes_can_approve_principal():
+    for tag in [
+        "Reincarnation",
+        "Kingdom Management",
+        "Dungeon",
+        "Swordplay",
+        "Creature Taming",
+    ]:
+        result = app.avaliar_anime(make_anime(genres=[], tags=[tag]), CFG)
+        assert result["classificacao"] == "Principal", tag
+        assert tag in result["categorias_desejadas_encontradas"], tag
+
+
+def test_contextual_themes_do_not_approve_alone():
+    for tag in [
+        "Royal Affairs",
+        "Politics",
+        "Survival",
+        "Medicine",
+        "Medical",
+        "Healing",
+        "Healing Magic",
+        "Found Family",
+    ]:
+        result = app.avaliar_anime(make_anime(genres=[], tags=[tag]), CFG)
+        assert result["classificacao"] == "Fora_do_escopo", tag
+        assert result["pastas_aprovadas"] == [], tag
+
+
+def test_contextual_themes_are_reported_when_main_criterion_exists():
+    result = app.avaliar_anime(
+        make_anime(genres=["Adventure"], tags=["Royal Affairs", "Found Family"]),
+        CFG
+    )
+    assert result["classificacao"] == "Principal"
+    assert "Adventure" in result["categorias_desejadas_encontradas"]
+    assert "Royal Affairs" in result["categorias_desejadas_encontradas"]
+    assert "Found Family" in result["categorias_desejadas_encontradas"]
 
 
 def test_gender_tags():
