@@ -57,7 +57,6 @@
       "terror",
       "thriller",
       "suspense",
-      "gore",
       "guro",
       "ecchi",
       "hentai",
@@ -266,7 +265,8 @@
       "medical",
       "healing",
       "found family"
-    ]
+    ],
+    "gore_relevancia_minima_para_excluir": 50
   },
   "pastas": {
     "generos_personagem": [
