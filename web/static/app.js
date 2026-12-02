@@ -1,0 +1,390 @@
+(() => {
+  "use strict";
+
+  const state = {
+    pages: [],
+    pageId: "Homem/Principal",
+    year: "todos",
+    query: "",
+    page: 1,
+    pageCount: 1,
+    catalogCount: 0,
+    hasCatalog: false,
+    loading: false,
+  };
+
+  const $ = (selector) => document.querySelector(selector);
+  const navigation = $("#page-navigation");
+  const list = $("#anime-list");
+  const searchInput = $("#search-input");
+  const yearFilter = $("#year-filter");
+  const resultsCount = $("#results-count");
+  const pagination = $("#pagination");
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  async function requestJson(url, options = {}) {
+    const response = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "Não foi possível concluir a operação.");
+    }
+    return payload;
+  }
+
+  function showToast(message, type = "success") {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.className = "toast visible " + type;
+    window.clearTimeout(showToast.timer);
+    showToast.timer = window.setTimeout(() => {
+      toast.className = "toast";
+    }, 3000);
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const paths = name === "trash"
+      ? [
+          ["path", { d: "M3 6h18" }],
+          ["path", { d: "M8 6V4h8v2" }],
+          ["path", { d: "m19 6-1 14H6L5 6" }],
+          ["path", { d: "M10 11v5M14 11v5" }],
+        ]
+      : [
+          ["path", { d: "m9 18 6-6-6-6" }],
+        ];
+    for (const [tag, attrs] of paths) {
+      const child = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [key, value] of Object.entries(attrs)) child.setAttribute(key, value);
+      svg.appendChild(child);
+    }
+    return svg;
+  }
+
+  function renderNavigation() {
+    navigation.replaceChildren();
+    const groups = ["Homem", "Mulher", "Revisão", "Outros"];
+    for (const groupName of groups) {
+      const pages = state.pages.filter((page) => page.group === groupName);
+      if (!pages.length) continue;
+      const group = element("div", "nav-group");
+      group.appendChild(element("div", "nav-group-title", groupName));
+      for (const page of pages) {
+        const button = element("button", "nav-item" + (page.id === state.pageId ? " active" : ""));
+        button.type = "button";
+        button.setAttribute("aria-current", page.id === state.pageId ? "page" : "false");
+        button.appendChild(element("span", "nav-item-name", page.name));
+        button.appendChild(element("span", "nav-count", page.count));
+        button.addEventListener("click", () => openPage(page.id));
+        group.appendChild(button);
+      }
+      navigation.appendChild(group);
+    }
+  }
+
+  function currentDefinition() {
+    return state.pages.find((page) => page.id === state.pageId);
+  }
+
+  function updateHeading(definition) {
+    $("#breadcrumb").replaceChildren(
+      document.createTextNode("Biblioteca "),
+      element("span", "", "/"),
+      document.createTextNode(" " + definition.label)
+    );
+    $("#page-group").textContent = definition.group.toUpperCase();
+    $("#page-title").textContent = definition.name;
+    $("#page-description").textContent =
+      definition.group === "Revisão"
+        ? "Obras que precisam de conferência antes de entrar nas páginas principais."
+        : definition.group === "Outros"
+          ? "Resultados que não estão nas páginas de classificação principal."
+          : "Animes organizados nesta página do catálogo.";
+    $("#catalog-total").textContent = state.catalogCount.toLocaleString("pt-BR");
+  }
+
+  function updateYearOptions(years) {
+    const previous = state.year;
+    yearFilter.replaceChildren();
+    yearFilter.appendChild(new Option("Todos os anos", "todos"));
+    for (const year of years) {
+      yearFilter.appendChild(new Option(String(year), String(year)));
+    }
+    if ([...yearFilter.options].some((option) => option.value === previous)) {
+      yearFilter.value = previous;
+    } else {
+      state.year = "todos";
+      yearFilter.value = "todos";
+    }
+  }
+
+  function addTagGroup(parent, label, values, className) {
+    if (!Array.isArray(values) || values.length === 0) return;
+    const group = element("div", "tag-group");
+    group.appendChild(element("span", "tag-source", label));
+    const tags = element("div", "tags");
+    for (const value of values) {
+      tags.appendChild(element("span", className || "tag", value));
+    }
+    group.appendChild(tags);
+    parent.appendChild(group);
+  }
+
+  function makeAnimeCard(anime) {
+    const card = element("article", "anime-card");
+    const top = element("div", "card-topline");
+    const meta = element("div", "card-meta");
+    if (anime.year_season) meta.appendChild(element("span", "meta-pill year-pill", anime.year_season));
+    if (anime.type) meta.appendChild(element("span", "meta-pill", anime.type));
+    if (anime.status) meta.appendChild(element("span", "meta-text", anime.status));
+    top.appendChild(meta);
+
+    const remove = element("button", "remove-button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remover anime desta página");
+    remove.title = "Remover desta página";
+    remove.appendChild(icon("trash"));
+    remove.addEventListener("click", () => removeAnime(anime, card));
+    top.appendChild(remove);
+    card.appendChild(top);
+
+    card.appendChild(element("h2", "anime-title", anime.title));
+    if (anime.english_title && anime.english_title !== anime.title) {
+      card.appendChild(element("p", "anime-english-title", anime.english_title));
+    }
+
+    const genreArea = element("div", "genre-area");
+    addTagGroup(genreArea, "MAL", anime.genres_mal, "tag");
+    addTagGroup(genreArea, "AniList", anime.genres_anilist, "tag anilist-tag");
+    card.appendChild(genreArea);
+
+    if ((anime.themes && anime.themes.length) || (anime.demographics && anime.demographics.length)) {
+      const extras = element("div", "extra-info");
+      if (anime.themes?.length) {
+        extras.appendChild(element("span", "extra-label", "Temas"));
+        extras.appendChild(element("span", "extra-value", anime.themes.join(" · ")));
+      }
+      if (anime.demographics?.length) {
+        extras.appendChild(element("span", "extra-label", "Demografia"));
+        extras.appendChild(element("span", "extra-value", anime.demographics.join(" · ")));
+      }
+      card.appendChild(extras);
+    }
+
+    const footer = element("div", "card-footer");
+    const originParts = [];
+    if (anime.production_type) originParts.push(anime.production_type.replaceAll("_", " "));
+    else if (anime.country) originParts.push(anime.country);
+    if (anime.language) originParts.push(anime.language.toUpperCase());
+    if (anime.episodes) originParts.push(anime.episodes + " episódios");
+    if (anime.rating) originParts.push(anime.rating);
+    if (originParts.length) footer.appendChild(element("span", "origin-info", originParts.join(" · ")));
+
+    const links = element("div", "source-links");
+    if (anime.mal_url) {
+      const a = element("a", "", "MAL");
+      a.href = anime.mal_url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      links.appendChild(a);
+    }
+    if (anime.anilist_url) {
+      const a = element("a", "", "AniList");
+      a.href = anime.anilist_url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      links.appendChild(a);
+    }
+    if (links.childElementCount) footer.appendChild(links);
+    if (footer.childElementCount) card.appendChild(footer);
+
+    return card;
+  }
+
+  function renderPagination() {
+    pagination.replaceChildren();
+    if (state.pageCount <= 1) return;
+    const previous = element("button", "pagination-button", "Anterior");
+    previous.type = "button";
+    previous.disabled = state.page <= 1;
+    previous.addEventListener("click", () => {
+      state.page -= 1;
+      loadAnimes();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    const label = element("span", "pagination-label", "Página " + state.page + " de " + state.pageCount);
+    const next = element("button", "pagination-button", "Próxima");
+    next.type = "button";
+    next.disabled = state.page >= state.pageCount;
+    next.addEventListener("click", () => {
+      state.page += 1;
+      loadAnimes();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    pagination.append(previous, label, next);
+  }
+
+  async function loadAnimes() {
+    const definition = currentDefinition();
+    if (!definition) return;
+    state.loading = true;
+    list.replaceChildren(element("div", "loading-state", "Carregando animes…"));
+    const params = new URLSearchParams({
+      page_id: state.pageId,
+      year: state.year,
+      q: state.query,
+      page: String(state.page),
+    });
+    try {
+      const data = await requestJson("/api/animes?" + params.toString());
+      state.pageCount = data.page_count;
+      updateYearOptions(data.years);
+      resultsCount.textContent =
+        data.total.toLocaleString("pt-BR") + (data.total === 1 ? " anime" : " animes");
+      $("#page-indicator").textContent =
+        data.total ? "Exibindo " + (data.items.length ? ((data.page_number - 1) * data.page_size + 1) : 0)
+          + "–" + ((data.page_number - 1) * data.page_size + data.items.length) : "";
+      list.replaceChildren();
+      if (!data.items.length) {
+        const empty = element("div", "empty-state");
+        empty.appendChild(element("div", "empty-icon", "⌕"));
+        empty.appendChild(element("h2", "", state.hasCatalog ? "Nenhum anime encontrado" : "Catálogo ainda não gerado"));
+        empty.appendChild(element(
+          "p", "",
+          state.hasCatalog
+            ? "Não há resultados para os filtros selecionados."
+            : "Execute a coleta e a classificação do projeto para preencher esta página."
+        ));
+        list.appendChild(empty);
+      } else {
+        const grid = element("div", "anime-grid");
+        for (const anime of data.items) grid.appendChild(makeAnimeCard(anime));
+        list.appendChild(grid);
+      }
+      renderPagination();
+    } catch (error) {
+      list.replaceChildren(element("div", "error-state", error.message));
+      showToast(error.message, "error");
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function removeAnime(anime, card) {
+    const title = anime.title || "este anime";
+    const accepted = window.confirm(
+      "Remover “" + title + "” desta página?\n\nEle não voltará a aparecer aqui em uma nova classificação. O registro original será preservado no catálogo e em outras páginas."
+    );
+    if (!accepted) return;
+
+    const button = card.querySelector(".remove-button");
+    button.disabled = true;
+    try {
+      await requestJson("/api/remove", {
+        method: "POST",
+        body: JSON.stringify({ page_id: state.pageId, mal_id: anime.mal_id }),
+      });
+      card.classList.add("removing");
+      window.setTimeout(() => {
+        card.remove();
+        loadPageCounts();
+      }, 180);
+      showToast("Anime removido desta página.");
+    } catch (error) {
+      button.disabled = false;
+      showToast(error.message, "error");
+    }
+  }
+
+  async function loadPageCounts() {
+    try {
+      const data = await requestJson("/api/pages");
+      state.pages = data.pages;
+      state.catalogCount = data.catalog_count;
+      state.hasCatalog = data.has_catalog;
+      renderNavigation();
+      const definition = currentDefinition();
+      if (definition) {
+        updateHeading(definition);
+        const count = data.pages.find((p) => p.id === state.pageId)?.count ?? 0;
+        resultsCount.textContent = count.toLocaleString("pt-BR") + (count === 1 ? " anime" : " animes");
+      }
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
+  async function openPage(pageId) {
+    if (state.pageId === pageId) return;
+    state.pageId = pageId;
+    state.year = "todos";
+    state.page = 1;
+    renderNavigation();
+    const definition = currentDefinition();
+    if (definition) updateHeading(definition);
+    await loadAnimes();
+  }
+
+  async function initialize() {
+    try {
+      const data = await requestJson("/api/pages");
+      state.pages = data.pages;
+      state.catalogCount = data.catalog_count;
+      state.hasCatalog = data.has_catalog;
+      if (!state.pages.some((page) => page.id === state.pageId)) {
+        state.pageId = state.pages[0]?.id || "";
+      }
+      renderNavigation();
+      const definition = currentDefinition();
+      if (definition) updateHeading(definition);
+      await loadAnimes();
+    } catch (error) {
+      navigation.replaceChildren(element("div", "error-state", error.message));
+      list.replaceChildren(element("div", "error-state", error.message));
+    }
+  }
+
+  yearFilter.addEventListener("change", () => {
+    state.year = yearFilter.value;
+    state.page = 1;
+    loadAnimes();
+  });
+
+  let searchTimer;
+  searchInput.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      state.query = searchInput.value.trim();
+      state.page = 1;
+      loadAnimes();
+    }, 220);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+      event.preventDefault();
+      searchInput.focus();
+    }
+    if (event.key === "Escape" && document.activeElement === searchInput) {
+      searchInput.value = "";
+      state.query = "";
+      state.page = 1;
+      loadAnimes();
+      searchInput.blur();
+    }
+  });
+
+  initialize();
+})();
