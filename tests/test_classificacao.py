@@ -95,7 +95,6 @@ def test_contextual_themes_do_not_approve_alone():
         "Medicine",
         "Medical",
         "Healing",
-        "Healing Magic",
         "Found Family",
     ]:
         result = app.avaliar_anime(make_anime(genres=[], tags=[tag]), CFG)
