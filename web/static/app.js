@@ -264,6 +264,7 @@
     });
     try {
       const data = await requestJson("/api/animes?" + params.toString());
+      state.page = data.page_number;
       state.pageCount = data.page_count;
       updateYearOptions(data.years);
       resultsCount.textContent =
