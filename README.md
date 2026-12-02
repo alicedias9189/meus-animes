@@ -67,7 +67,7 @@ O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os d
 
 ## Regras iniciais
 
-1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, gore, ecchi, hentai, conteúdo adulto/+18, incesto, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.). Escola/School não é mais um veto; funciona apenas como informação contextual.
+1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, Guro, ecchi, hentai, conteúdo adulto/+18, incesto, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.). A tag Gore do AniList só exclui quando sua relevância é 50/100 ou maior; abaixo de 50/100 ela não bloqueia. Sem relevância informada, o bloqueio é mantido por precaução. Escola/School não é mais um veto; funciona apenas como informação contextual.
 2. Romance como primeiro gênero MAL (ou override) vai para Romance. Romance secundário é excluído por padrão.
 3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
 4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
