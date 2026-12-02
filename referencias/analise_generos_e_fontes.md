@@ -60,7 +60,17 @@ Comédia aparece junto de gêneros que combinam com o catálogo. Isso acontece e
 
 Portanto, Comedy é uma característica descritiva, não um sinal confiável de que a obra esteja fora do perfil. A exclusão automática foi removida; a presença de Comedy não aprova nem reprova uma obra por si só. As demais regras de exclusão continuam valendo.
 
-## Candidatas para uma próxima revisão da taxonomia
+## Conflitos entre seus favoritos e as exclusões que continuam ativas
+
+A retirada de Comedy corrige um bloqueio, mas alguns títulos da lista podem continuar fora por motivos independentes:
+
+- **Kumo desu ga, Nani ka?**: uma ficha consultada lista a tag Gore. Como a classificação atual considera também tags do AniList e mantém Gore na lista de exclusão, esse título pode continuar excluído.
+- **Tsue to Tsurugi no Wistoria**: a ficha do AniList lista School como tag; a regra atual exclui School quando aparece em qualquer categoria.
+- **Sasaki to Pii-chan**: o AniList também lista School entre as tags; a mesma regra pode excluí-lo.
+
+Esses três casos merecem uma decisão separada: manter as exclusões como estão, tratar tags como School/Gore de forma contextual ou permitir exceções manuais por MAL ID. Não alterei essas regras porque você pediu explicitamente apenas retirar o veto por Comedy.
+
+## Candidatas para uma próxima revisão da taxonomia## Candidatas para uma próxima revisão da taxonomia
 
 | Termo | Evidência na lista | Proposta |
 |---|---|---|
