@@ -27,7 +27,7 @@ As fichas de AniList consultadas mostram, por exemplo, Reincarnation e Creature 
 | Royal Affairs | Tensei Kizoku; Mujikaku Seijo | Pode descrever intrigas ou romances da nobreza sem indicar, sozinho, o tipo geral de obra |
 | Politics | Tensei Kizoku; Mujikaku Seijo | Tema amplo; funciona melhor como contexto de fantasia, aventura, ação ou drama |
 | Survival | Kumo desu ga, Nani ka? | Pode aparecer em suspense, terror ou outras histórias fora do perfil |
-| Medicine / Medical / Healing / Healing Magic | The Wrong Way to Use Healing Magic; histórias com cura | É um subtema específico, mas não deve aprovar qualquer obra apenas por tratar de medicina ou cura |
+| Medicine / Medical / Healing | Histórias com cura ou medicina | São subtemas específicos e não devem aprovar qualquer obra sozinhos. Healing Magic continua aprovado pelo critério geral Magic já existente. |
 | Found Family | Kamitachi; Level 1; Beast Tamer | Tema relacional amplo, que aparece em estilos narrativos diferentes |
 
 Os temas contextuais só são acrescentados ao campo de categorias encontradas quando a obra já corresponde a pelo menos um gênero ou tema principal. Eles não alteram, por si sós, a decisão de entrar em Principal.
