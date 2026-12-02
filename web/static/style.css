@@ -413,3 +413,122 @@ kbd {
   .page-heading p { max-width: 230px; line-height: 1.4; }
   .tag-group { grid-template-columns: 46px minmax(0, 1fr); }
 }
+
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.theme-toggle {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border: 1px solid #e3e8ee;
+  border-radius: 9px;
+  color: #64748b;
+  background: #fff;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.theme-toggle:hover { color: #b85a32; background: #fff5ef; border-color: #f0d4c8; }
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e5eaf1;
+  --muted: #9aa8ba;
+  --line: #2a3544;
+  --paper: #1b2532;
+  --canvas: #111923;
+  --sidebar: #0b121c;
+  --sidebar-muted: #94a3b8;
+  --accent: #f08b61;
+  --accent-soft: #3a2724;
+  --blue: #83b6ea;
+  --shadow: 0 8px 26px rgba(0, 0, 0, .2);
+}
+html[data-theme="dark"] body { color: var(--ink); background: var(--canvas); }
+html[data-theme="dark"] .topbar {
+  background: rgba(23, 33, 46, .94);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"] .breadcrumb { color: #a8b4c4; }
+html[data-theme="dark"] .breadcrumb span { color: #536174; }
+html[data-theme="dark"] h1,
+html[data-theme="dark"] .total-number { color: #e7edf5; }
+html[data-theme="dark"] .page-heading p,
+html[data-theme="dark"] .total-label,
+html[data-theme="dark"] .results-line { color: #98a6b8; }
+
+html[data-theme="dark"] .search-box,
+html[data-theme="dark"] .year-filter,
+html[data-theme="dark"] .anime-card,
+html[data-theme="dark"] .loading-state,
+html[data-theme="dark"] .empty-state,
+html[data-theme="dark"] .pagination-button {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: none;
+}
+html[data-theme="dark"] .search-box:focus-within { border-color: #536b87; box-shadow: 0 0 0 3px rgba(87, 139, 195, .12); }
+html[data-theme="dark"] .search-box input,
+html[data-theme="dark"] .year-filter select { color: #e0e7f0; }
+html[data-theme="dark"] .search-box input::placeholder,
+html[data-theme="dark"] .search-box svg,
+html[data-theme="dark"] .year-filter span,
+html[data-theme="dark"] .meta-text { color: #8998ab; }
+html[data-theme="dark"] kbd { color: #9aa8ba; background: #202c3b; border-color: #394557; }
+
+html[data-theme="dark"] .anime-card:hover { border-color: #46566b; }
+html[data-theme="dark"] .anime-title { color: #e7edf5; }
+html[data-theme="dark"] .anime-english-title { color: #9caabd; }
+html[data-theme="dark"] .meta-pill { color: #c0cad7; background: #2b3747; }
+html[data-theme="dark"] .year-pill { color: #ffb28e; background: #3b2b29; }
+html[data-theme="dark"] .tag { color: #c4d0df; background: #293747; }
+html[data-theme="dark"] .anilist-tag { color: #c0c9ff; background: #2b3150; }
+html[data-theme="dark"] .tag-source,
+html[data-theme="dark"] .extra-label,
+html[data-theme="dark"] .origin-info { color: #9aa8ba; }
+html[data-theme="dark"] .extra-info,
+html[data-theme="dark"] .card-footer { border-top-color: #2b3745; }
+html[data-theme="dark"] .extra-value { color: #c2ccda; }
+html[data-theme="dark"] .source-links a { color: #9fc5ef; }
+html[data-theme="dark"] .remove-button { color: #9baabd; }
+html[data-theme="dark"] .remove-button:hover { color: #ff9b91; background: #3a282b; border-color: #5b3538; }
+
+html[data-theme="dark"] .empty-state h2 { color: #dfe7f1; }
+html[data-theme="dark"] .empty-state p,
+html[data-theme="dark"] .empty-icon,
+html[data-theme="dark"] .loading-state { color: #9aa8ba; }
+html[data-theme="dark"] .error-state { color: #ffaaa2; background: #2d2025; border-color: #604048; }
+html[data-theme="dark"] .pagination-button { color: #c0ccda; }
+html[data-theme="dark"] .pagination-button:hover:not(:disabled) { color: #fff; border-color: #64748b; }
+html[data-theme="dark"] .pagination-label { color: #a5b1c1; }
+html[data-theme="dark"] .mobile-page-navigation {
+  background: #172230;
+  border-bottom-color: #2b3745;
+}
+html[data-theme="dark"] .mobile-page-chip { color: #c0ccda; background: #202c3b; border-color: #364456; }
+html[data-theme="dark"] .mobile-page-chip.active { color: #ffc0a5; background: #3d2c2a; border-color: #6d463a; }
+html[data-theme="dark"] .theme-toggle {
+  color: #f4c77c;
+  background: #202c3b;
+  border-color: #3a485b;
+}
+html[data-theme="dark"] .theme-toggle:hover { color: #ffe0a3; background: #2b3a4c; border-color: #5a6c82; }
+
+@media (max-width: 720px) {
+  .header-actions { gap: 0; }
+  .theme-toggle { width: 34px; height: 34px; }
+}
