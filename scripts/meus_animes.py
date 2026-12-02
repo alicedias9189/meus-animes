@@ -1218,6 +1218,11 @@ def classificar(cfg: dict[str, Any]) -> None:
         if anime.get("classificacao") != "Excluido"
         and anime.get("genero_personagem") in {"Homem", "Mulher"}
         and "Principal" in (anime.get("pastas_aprovadas") or [])
+        and int(anime.get("mal_id") or 0) not in {
+            int(value) for value in (
+                removed_pages.get(f"{anime.get('genero_personagem')}/Principal", []) or []
+            ) if str(value).isdigit()
+        }
     ]
     exportar_ods(PRINCIPAL_ODS, principal_rows, ODS_FIELDS)
     exportar_ods(CATALOG_ODS, evaluated, ODS_FIELDS)
