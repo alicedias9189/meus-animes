@@ -57,7 +57,7 @@ Abra no navegador:
 
     http://127.0.0.1:8000
 
-A interface permite pesquisar títulos, gêneros e temas, filtrar por ano e navegar em páginas de resultados. A lista é paginada e não carrega o catálogo inteiro de uma vez. O botão no cabeçalho alterna entre tema claro e escuro; a preferência fica salva no navegador.
+A interface permite pesquisar títulos, gêneros e temas pelo campo no cabeçalho, ao lado do caminho da página; filtrar por ano e navegar em páginas de resultados. A lista é paginada e não carrega o catálogo inteiro de uma vez. O aplicativo usa permanentemente o tema escuro, sem opção de alternância. A quantidade total de obras aparece ao lado de “Catálogo pessoal” na barra lateral.
 
 ### Remover um anime de uma página
 
