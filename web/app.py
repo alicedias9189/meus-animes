@@ -136,11 +136,7 @@ def build_page_rows(
             pages["Revisar_idioma"].append(anime)
 
     for page_id, rows in pages.items():
-        hidden = set(removed.get(page_id, []))
-        pages[page_id] = [
-            row for row in rows
-            if int(row.get("mal_id") or 0) not in hidden
-        ]
+        pages[page_id] = core.filtrar_removidos_pagina(rows, page_id, removed)
         pages[page_id].sort(
             key=lambda row: (
                 -(year_of(row) or 0),
