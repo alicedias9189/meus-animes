@@ -1032,6 +1032,32 @@ def gerar_relatorio_extras(animes: list[dict[str, Any]], cfg: dict[str, Any]) ->
             f.write(f"| {name} | {typ} | {count} | {ex} |\n")
 
 
+def filtrar_removidos_pagina(
+    rows: list[dict[str, Any]],
+    page_id: str,
+    removed_pages: dict[str, list[int]],
+) -> list[dict[str, Any]]:
+    """Aplica a lista persistente de remoções de uma página e seus aliases de saída."""
+    aliases = {
+        "Revisar_genero": "dados/revisar_genero",
+        "Revisar_idioma": "dados/revisar_idioma",
+        "Fora_do_escopo": "dados/fora_do_escopo",
+        "Excluidos": "dados/excluidos",
+    }
+    blocked_values = list(removed_pages.get(page_id, []) or [])
+    alias = aliases.get(page_id)
+    if alias:
+        blocked_values.extend(removed_pages.get(alias, []) or [])
+    blocked = {
+        int(value) for value in blocked_values
+        if str(value).isdigit()
+    }
+    return [
+        row for row in rows
+        if int(row.get("mal_id") or 0) not in blocked
+    ]
+
+
 def ids_novos_na_pasta(current_ids: set[int], previous_ids: set[int]) -> set[int]:
     """Retorna apenas obras que entraram na pasta desde a classificação anterior."""
     return current_ids - previous_ids
@@ -1193,25 +1219,8 @@ def classificar(cfg: dict[str, Any]) -> None:
     # sobrevivem a futuras reclassificações. Os dados originais permanecem
     # preservados no catálogo JSON e nos caches.
     removed_pages = load_json(REMOVED_PAGES_PATH, {})
-    removed_page_aliases = {
-        "Revisar_genero": "dados/revisar_genero",
-        "Revisar_idioma": "dados/revisar_idioma",
-        "Fora_do_escopo": "dados/fora_do_escopo",
-        "Excluidos": "dados/excluidos",
-    }
     for key, (path, rows) in list(folder_rows.items()):
-        blocked_values = list(removed_pages.get(key, []) or [])
-        alias = removed_page_aliases.get(key)
-        if alias:
-            blocked_values.extend(removed_pages.get(alias, []) or [])
-        blocked = {
-            int(value) for value in blocked_values
-            if str(value).isdigit()
-        }
-        visible_rows = [
-            row for row in rows
-            if int(row.get("mal_id") or 0) not in blocked
-        ]
+        visible_rows = filtrar_removidos_pagina(rows, key, removed_pages)
         folder_rows[key] = (path, visible_rows)
         current_members[key] = {
             int(row["mal_id"]) for row in visible_rows if row.get("mal_id")
