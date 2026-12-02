@@ -103,6 +103,12 @@ def test_contextual_themes_do_not_approve_alone():
         assert result["pastas_aprovadas"] == [], tag
 
 
+def test_healing_magic_uses_existing_magic_criterion():
+    result = app.avaliar_anime(make_anime(genres=[], tags=["Healing Magic"]), CFG)
+    assert result["classificacao"] == "Principal"
+    assert "Healing Magic" in result["categorias_desejadas_encontradas"]
+
+
 def test_contextual_themes_are_reported_when_main_criterion_exists():
     result = app.avaliar_anime(
         make_anime(genres=["Adventure"], tags=["Royal Affairs", "Found Family"]),
