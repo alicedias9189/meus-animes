@@ -1193,9 +1193,19 @@ def classificar(cfg: dict[str, Any]) -> None:
     # sobrevivem a futuras reclassificações. Os dados originais permanecem
     # preservados no catálogo JSON e nos caches.
     removed_pages = load_json(REMOVED_PAGES_PATH, {})
+    removed_page_aliases = {
+        "Revisar_genero": "dados/revisar_genero",
+        "Revisar_idioma": "dados/revisar_idioma",
+        "Fora_do_escopo": "dados/fora_do_escopo",
+        "Excluidos": "dados/excluidos",
+    }
     for key, (path, rows) in list(folder_rows.items()):
+        blocked_values = list(removed_pages.get(key, []) or [])
+        alias = removed_page_aliases.get(key)
+        if alias:
+            blocked_values.extend(removed_pages.get(alias, []) or [])
         blocked = {
-            int(value) for value in (removed_pages.get(key, []) or [])
+            int(value) for value in blocked_values
             if str(value).isdigit()
         }
         visible_rows = [
