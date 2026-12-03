@@ -738,34 +738,31 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
 
 
 def todas_categorias(anime: dict[str, Any]) -> list[str]:
-    """Agrega classificações do MAL, AniList e fontes externas.
-
-    Para tags do AniList, inclui tanto o nome específico quanto a categoria
-    semântica (por exemplo, "Super Robot" e "Theme-Sci-Fi-Mecha").
-    """
-    result: list[str] = []
-
-    def adicionar(value: Any) -> None:
-        if value is None:
-            return
-        text = str(value).strip()
-        if text and text not in result:
-            result.append(text)
-
+    """Categorias históricas usadas pela classificação geral e pela origem."""
+    result = []
     for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
         for value in anime.get(field, []) or []:
-            adicionar(value)
-
+            if value and value not in result:
+                result.append(str(value))
     for tag in anime.get("tags_anilist", []) or []:
-        if isinstance(tag, dict):
-            adicionar(tag.get("nome"))
-            adicionar(tag.get("categoria"))
-        else:
-            adicionar(tag)
-
+        name = tag.get("nome") if isinstance(tag, dict) else str(tag)
+        if name and name not in result:
+            result.append(name)
     for external in anime.get("categorias_externas", []) or []:
         for name in external.get("categorias_lista", []) or []:
-            adicionar(name)
+            if name and name not in result:
+                result.append(name)
+    return result
+
+
+def categorias_para_regras(anime: dict[str, Any]) -> list[str]:
+    """Agrega todas as fontes para regras sem alterar a classificação padrão."""
+    result = list(todas_categorias(anime))
+    for tag in anime.get("tags_anilist", []) or []:
+        if isinstance(tag, dict):
+            category = str(tag.get("categoria") or "").strip()
+            if category and category not in result:
+                result.append(category)
     return result
 
 
@@ -1217,7 +1214,7 @@ def valores_campo_regra(anime, campo):
     normalized_field = campo.casefold().strip()
     campo = aliases.get(normalized_field, campo)
     if campo.casefold() == "categorias":
-        return todas_categorias(anime)
+        return categorias_para_regras(anime)
     values = [anime]
     for part in campo.split("."):
         next_values = []
@@ -1553,6 +1550,15 @@ def classificar(
     arquivar_saidas_csv_legadas()
 
     print(f"Modo de classificação: {modo}")
+    if custom_rules:
+        print("Aplicação das regras personalizadas:")
+        for rule in custom_rules:
+            rule_id = str(rule.get("id", "?"))
+            matched_count = sum(
+                1 for anime in evaluated
+                if rule_id in [str(value) for value in (anime.get("regras_personalizadas_aplicadas") or [])]
+            )
+            print(f"  Regra [{rule_id}] {rule.get('nome', '')}: {matched_count} obra(s)")
     print(f"Registros reavaliados: {len(reclassificados_ids)} de {len(evaluated)}")
     print(f"Obras no catálogo: {len(evaluated)}")
     print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
