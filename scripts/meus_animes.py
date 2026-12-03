@@ -32,6 +32,7 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 OVERRIDES_PATH = ROOT / "config" / "overrides.json"
+CUSTOM_RULES_PATH = ROOT / "config" / "regras_personalizadas.json"
 DATA_DIR = ROOT / "dados"
 DB_PATH = DATA_DIR / "cache.sqlite3"
 CATALOG_JSON = DATA_DIR / "catalogo_animes.json"
@@ -1181,7 +1182,113 @@ def reconstruir_historico_classificacao(
     return {key: sorted(ids) for key, ids in members.items()}
 
 
-MODOS_CLASSIFICACAO = ("completa", "exclusoes", "aprovacao", "genero", "idioma")
+def valores_campo_regra(anime, campo):
+    if campo.casefold() in {"categorias", "todas_categorias"}:
+        return todas_categorias(anime)
+    values = [anime]
+    for part in campo.split("."):
+        next_values = []
+        for value in values:
+            if isinstance(value, list):
+                for item in value:
+                    if isinstance(item, dict) and part in item:
+                        next_values.append(item[part])
+                    elif part in {"nome", "name"} and isinstance(item, str):
+                        next_values.append(item)
+            elif isinstance(value, dict) and part in value:
+                next_values.append(value[part])
+        values = next_values
+    return [item for value in values for item in (value if isinstance(value, list) else [value]) if item is not None]
+
+
+def regra_personalizada_corresponde(anime, regra):
+    values = valores_campo_regra(anime, str(regra.get("campo") or ""))
+    op, expected = regra.get("operador", "contem"), regra.get("valor", "")
+    if op == "existe": return bool(values)
+    if op == "nao_existe": return not values
+    for value in values:
+        actual = str(value)
+        if op == "contem" and tem_termo([actual], [str(expected)]): return True
+        if op == "igual" and normalizar(actual) == normalizar(expected): return True
+        if op == "diferente" and normalizar(actual) != normalizar(expected): return True
+        if op in {"maior", "menor"}:
+            try:
+                a, b = float(actual), float(expected)
+                if (op == "maior" and a > b) or (op == "menor" and a < b): return True
+            except (TypeError, ValueError): pass
+        if op == "regex":
+            try:
+                if re.search(str(expected), actual, flags=re.IGNORECASE): return True
+            except re.error as exc:
+                raise ValueError(f"Regex inválida na regra {regra.get('id')}: {exc}") from exc
+    return False
+
+
+def carregar_regras_personalizadas():
+    rules = load_json(CUSTOM_RULES_PATH, [])
+    if not isinstance(rules, list): raise ValueError("config/regras_personalizadas.json deve conter uma lista.")
+    return [r for r in rules if isinstance(r, dict) and r.get("ativa", True)]
+
+
+def aplicar_regras_personalizadas(anime, regras, cfg):
+    applied, excluded = [], list(anime.get("motivos_exclusao") or [])
+    approved = list(anime.get("pastas_aprovadas") or [])
+    allowed = set(cfg.get("pastas", {}).get("subpastas", [])) | {"Principal", "Romance"}
+    for rule in regras:
+        if not regra_personalizada_corresponde(anime, rule): continue
+        rid, action, dest = str(rule.get("id", "?")), rule.get("acao"), str(rule.get("destino") or "")
+        if action == "excluir":
+            excluded.append(f"regra_personalizada:{rid}:{rule.get('nome', rid)}")
+            applied.append(rid)
+        elif action in {"aprovar", "adicionar_pasta"} and not excluded:
+            if dest not in allowed: raise ValueError(f"Destino '{dest}' inválido na regra {rid}.")
+            if action == "aprovar" and approved: continue
+            if dest not in approved: approved.append(dest)
+            applied.append(rid)
+        elif action == "marcar_contextual":
+            labels = anime.setdefault("anotacoes_regras_personalizadas", [])
+            label = dest or str(rule.get("nome") or rid)
+            if label not in labels: labels.append(label)
+            applied.append(rid)
+    if excluded:
+        anime["motivos_exclusao"] = sorted(set(excluded))
+        anime["classificacao"], anime["pastas_aprovadas"] = "Excluido", []
+    else:
+        anime["pastas_aprovadas"] = approved
+        if "Romance" in approved: anime["classificacao"] = "Romance"
+        elif any(x not in {"Principal", "Romance"} for x in approved): anime["classificacao"] = "Raca_isolada"
+        elif "Principal" in approved: anime["classificacao"] = "Principal"
+    anime["regras_personalizadas_aplicadas"] = applied
+    return anime
+
+
+def gerenciar_regra(args):
+    rules = load_json(CUSTOM_RULES_PATH, [])
+    if not isinstance(rules, list): raise SystemExit("Arquivo de regras inválido.")
+    if args.acao_regra == "listar":
+        if not rules: print("Nenhuma regra personalizada cadastrada.")
+        for r in rules:
+            print(f"[{r.get('id')}] {r.get('nome')} | SE {r.get('campo')} {r.get('operador')} {r.get('valor', '')} | {r.get('acao')} {r.get('destino', '')}")
+    elif args.acao_regra == "adicionar":
+        if args.acao in {"aprovar", "adicionar_pasta"} and not args.destino:
+            raise SystemExit("--destino é obrigatório para esta ação.")
+        if args.operador not in {"existe", "nao_existe"} and args.valor is None:
+            raise SystemExit("--valor é obrigatório para este operador.")
+        rid = max([int(r.get("id", 0)) for r in rules if str(r.get("id", "")).isdigit()] or [0]) + 1
+        rule = {"id": str(rid), "nome": args.nome, "campo": args.campo, "operador": args.operador,
+                "valor": args.valor or "", "acao": args.acao, "ativa": True}
+        if args.destino: rule["destino"] = args.destino
+        rules.append(rule)
+        save_json(CUSTOM_RULES_PATH, rules)
+        print(f"Regra {rid} cadastrada. Aplique com: python scripts/meus_animes.py classificar --modo regras")
+    elif args.acao_regra == "remover":
+        updated = [r for r in rules if str(r.get("id")) != str(args.id_regra)]
+        if len(updated) == len(rules): raise SystemExit(f"Regra {args.id_regra} não encontrada.")
+        save_json(CUSTOM_RULES_PATH, updated)
+        print(f"Regra {args.id_regra} removida. Reaplique com: python scripts/meus_animes.py classificar --modo regras")
+
+
+MODOS_CLASSIFICACAO = ("completa", "exclusoes", "aprovacao", "genero", "idioma", "regras")
 
 
 def deve_reclassificar_anime(
@@ -1197,7 +1304,7 @@ def deve_reclassificar_anime(
     gender = str(anime.get("genero_personagem") or "").strip().casefold().replace("_", " ")
     language = str(anime.get("idioma_original") or "").strip().casefold()
 
-    if modo == "completa":
+    if modo in {"completa", "regras"}:
         return True
     if modo == "exclusoes":
         # Uma nova exclusão nunca reconsidera títulos já excluídos.
@@ -1265,6 +1372,7 @@ def classificar(
         previous_members = reconstruir_historico_classificacao(animes, subfolders)
     overrides = load_json(OVERRIDES_PATH, {})
     external_map, gender_map = carregar_enriquecimentos()
+    custom_rules = carregar_regras_personalizadas()
     evaluated = []
     reclassificados_ids: set[int] = set()
     for anime in animes:
@@ -1284,7 +1392,7 @@ def classificar(
         if manual_gender and manual_gender.get("genero_personagem"):
             anime["genero_personagem"] = manual_gender["genero_personagem"]
             anime["personagem_referencia"] = manual_gender.get("personagem", "")
-        evaluated.append(avaliar_anime(anime, cfg))
+        evaluated.append(aplicar_regras_personalizadas(avaliar_anime(anime, cfg), custom_rules, cfg))
         if mid:
             reclassificados_ids.add(mid)
 
@@ -1442,7 +1550,7 @@ def main() -> None:
         "--modo",
         choices=MODOS_CLASSIFICACAO,
         default="completa",
-        help="completa, exclusoes, aprovacao, genero ou idioma",
+        help="completa, exclusoes, aprovacao, genero, idioma ou regras",
     )
     p_classificar.add_argument(
         "--termo",
@@ -1457,7 +1565,21 @@ def main() -> None:
         default=[],
         help="Reavalia explicitamente este MAL ID; pode ser repetido.",
     )
+    p_regra = sub.add_parser("regra", help="Gerencia regras personalizadas.")
+    sub_regra = p_regra.add_subparsers(dest="acao_regra", required=True)
+    sub_regra.add_parser("listar")
+    p_add = sub_regra.add_parser("adicionar")
+    p_add.add_argument("--nome", required=True)
+    p_add.add_argument("--campo", required=True, help="Ex.: categorias, idioma_original, tags_anilist.nome")
+    p_add.add_argument("--operador", choices=["contem", "igual", "diferente", "maior", "menor", "existe", "nao_existe", "regex"], default="contem")
+    p_add.add_argument("--valor")
+    p_add.add_argument("--acao", choices=["excluir", "aprovar", "adicionar_pasta", "marcar_contextual"], required=True)
+    p_add.add_argument("--destino")
+    p_remove = sub_regra.add_parser("remover")
+    p_remove.add_argument("--id", dest="id_regra", required=True)
     args = parser.parse_args()
+    if args.command == "regra":
+        gerenciar_regra(args)
     if args.command in {"coletar", "tudo"}:
         coletar(args, cfg)
     if args.command == "classificar":
