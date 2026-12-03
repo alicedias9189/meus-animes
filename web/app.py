@@ -362,10 +362,15 @@ def is_portuguese_synopsis(value: Any) -> bool:
     ]
     if not words:
         return False
-    portuguese_score = sum(word in PORTUGUESE_WORDS for word in words)
+    # Artigos curtos como "a", "as", "o", "os" e "e" também existem
+    # em inglês; não contam como evidência de português.
+    ambiguous = {"a", "as", "o", "os", "e", "se"}
+    portuguese_score = sum(
+        word in PORTUGUESE_WORDS and word not in ambiguous for word in words
+    )
     english_score = sum(word in ENGLISH_WORDS for word in words)
     has_pt_specific = bool(re.search(r"[ãõç]", text.casefold()))
-    if has_pt_specific and portuguese_score >= 1 and portuguese_score >= english_score:
+    if has_pt_specific and portuguese_score >= 2 and portuguese_score > english_score:
         return True
     return portuguese_score >= 2 and portuguese_score > english_score
 
