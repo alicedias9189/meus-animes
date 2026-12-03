@@ -774,3 +774,34 @@ def test_custom_rule_numeric_comparison():
     anime["episodios"] = 24
     rule = {"campo": "episodios", "operador": "maior", "valor": "12"}
     assert app.regra_personalizada_corresponde(anime, rule)
+
+
+def test_custom_rule_categories_include_mal_genres_themes_demographics_and_anilist_tags():
+    anime = make_anime(tags=["Magic"])
+    anime["generos_mal"] = ["Action"]
+    anime["temas_mal"] = ["Reincarnation"]
+    anime["demografia_mal"] = ["Shounen"]
+    assert {"Action", "Reincarnation", "Shounen", "Magic"} <= set(app.valores_campo_regra(anime, "categorias"))
+
+
+def test_custom_rule_theme_alias():
+    anime = make_anime()
+    anime["temas_mal"] = ["Isekai"]
+    assert app.regra_personalizada_corresponde(
+        anime, {"campo": "temas", "operador": "contem", "valor": "Isekai"}
+    )
+
+
+def test_custom_rule_demographic_alias():
+    anime = make_anime()
+    anime["demografia_mal"] = ["Seinen"]
+    assert app.regra_personalizada_corresponde(
+        anime, {"campo": "demografia", "operador": "igual", "valor": "Seinen"}
+    )
+
+
+def test_custom_rule_anilist_tags_alias():
+    anime = make_anime(tags=["Idols (Female)"])
+    assert app.regra_personalizada_corresponde(
+        anime, {"campo": "tags_anilist", "operador": "contem", "valor": "Idols (Female)"}
+    )
