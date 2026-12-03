@@ -784,6 +784,52 @@ def test_custom_rule_categories_include_mal_genres_themes_demographics_and_anili
     assert {"Action", "Reincarnation", "Shounen", "Magic"} <= set(app.valores_campo_regra(anime, "categorias"))
 
 
+def test_custom_rule_categories_include_anilist_tag_names_and_categories():
+    anime = make_anime(tags=[
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"},
+        {"nome": "Idols (Male)", "categoria": "Theme-Music"}
+    ])
+    values = app.valores_campo_regra(anime, "categorias")
+    assert "Super Robot" in values
+    assert "Theme-Sci-Fi-Mecha" in values
+    assert "Idols (Male)" in values
+    assert "Theme-Music" in values
+    assert len(values) == len(set(values))
+
+
+def test_custom_rule_can_match_anilist_tag_category():
+    anime = make_anime(tags=[
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"}
+    ])
+    rule = {"campo": "tags_anilist.categoria", "operador": "contem",
+            "valor": "Mecha", "acao": "excluir"}
+    assert app.regra_personalizada_corresponde(anime, rule)
+
+
+def test_custom_rule_categories_match_mal_idols_theme_and_anilist_mecha_category():
+    male_idols = make_anime()
+    male_idols["temas_mal"] = ["Idols (Male)"]
+    mecha = make_anime(tags=[
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"}
+    ])
+    assert app.regra_personalizada_corresponde(
+        male_idols, {"campo": "categorias", "operador": "contem",
+                     "valor": "Idols (Male)"}
+    )
+    assert app.regra_personalizada_corresponde(
+        mecha, {"campo": "categorias", "operador": "contem", "valor": "Mecha"}
+    )
+
+
+def test_custom_rule_category_matching_is_case_insensitive():
+    anime = make_anime(tags=[
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"}
+    ])
+    assert app.regra_personalizada_corresponde(
+        anime, {"campo": "categorias", "operador": "contem", "valor": "mecha"}
+    )
+
+
 def test_custom_rule_theme_alias():
     anime = make_anime()
     anime["temas_mal"] = ["Isekai"]
