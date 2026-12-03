@@ -39,6 +39,23 @@ def test_secondary_romance_is_excluded():
     assert "romance_nao_e_genero_principal" in result["motivos_exclusao"]
 
 
+def test_revenge_tag_excludes_otherwise_eligible_anime():
+    for tag in ["Revenge", "Vingança", "Vinganca"]:
+        result = app.avaliar_anime(make_anime(tags=[tag]), CFG)
+        assert result["classificacao"] == "Excluido", tag
+        assert any(
+            "revenge" in reason.lower() or "vingan" in reason.lower()
+            for reason in result["motivos_exclusao"]
+        ), tag
+
+
+def test_revenge_in_mal_theme_excludes_anime():
+    anime = make_anime()
+    anime["temas_mal"] = ["Revenge"]
+    result = app.avaliar_anime(anime, CFG)
+    assert result["classificacao"] == "Excluido"
+
+
 def test_comedy_does_not_exclude_otherwise_eligible_anime():
     result = app.avaliar_anime(make_anime(genres=["Action", "Comedy", "Fantasy"]), CFG)
     assert result["classificacao"] == "Principal"
@@ -131,6 +148,12 @@ def test_guro_remains_a_global_exclusion():
 def test_gore_threshold_is_configured_at_50_percent():
     assert CFG["classificacao"]["gore_relevancia_minima_para_excluir"] == 50
     assert "gore" not in [app.normalizar(x) for x in CFG["classificacao"]["excluir_generos_e_temas"]]
+
+
+def test_classification_duration_formatting():
+    assert app.formatar_duracao_classificacao(7.4) == "7,4 s"
+    assert app.formatar_duracao_classificacao(65) == "1 min 05 s"
+    assert app.formatar_duracao_classificacao(3661) == "1 h 01 min 01 s"
 
 
 def test_new_candidate_themes_can_approve_principal():
