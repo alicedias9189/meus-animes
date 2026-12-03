@@ -477,3 +477,16 @@ html[data-theme="dark"] .mobile-page-navigation {
 }
 html[data-theme="dark"] .mobile-page-chip { color: #c0ccda; background: #202c3b; border-color: #364456; }
 html[data-theme="dark"] .mobile-page-chip.active { color: #ffc0a5; background: #3d2c2a; border-color: #6d463a; }
+
+/* Sinopse carregada sob demanda, independente da classificação. */
+.synopsis-toggle { margin-top: 12px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--blue); font-size: 12px; font-weight: 700; cursor: pointer; }
+.synopsis-toggle:hover { border-color: var(--blue); background: rgba(131, 182, 234, .08); }
+.synopsis-toggle:disabled { opacity: .6; cursor: wait; }
+.synopsis-panel { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, .12); }
+.synopsis-panel[hidden] { display: none; }
+.synopsis-text { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.65; white-space: pre-line; }
+.synopsis-loading, .synopsis-error { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.synopsis-error { color: #ffaaa2; }
+.synopsis-source { display: inline-block; margin-top: 10px; color: var(--blue); font-size: 11px; text-decoration: none; }
+.synopsis-source:hover { text-decoration: underline; }
+.synopsis-retry { margin-top: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 11px; cursor: pointer; }
