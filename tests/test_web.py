@@ -118,3 +118,35 @@ def test_anime_api_searches_and_filters_by_year(monkeypatch, tmp_path):
     payload = response.get_json()
     assert payload["total"] == 1
     assert payload["items"][0]["mal_id"] == 402
+
+
+
+def test_web_type_sorting_places_tv_ona_ova_special_movie_in_order():
+    rows = [
+        {"tipo": "Movie", "ano_temporada": "2025 fall", "titulo_romanizado": "Movie"},
+        {"tipo": "Special", "ano_temporada": "2024 fall", "titulo_romanizado": "Special"},
+        {"tipo": "OVA", "ano_temporada": "2023 fall", "titulo_romanizado": "OVA"},
+        {"tipo": "ONA", "ano_temporada": "2022 fall", "titulo_romanizado": "ONA"},
+        {"tipo": "TV", "ano_temporada": "2021 fall", "titulo_romanizado": "TV"},
+    ]
+    ordered = sorted(rows, key=web_app.chave_ordenacao_anime)
+    assert [row["tipo"] for row in ordered] == ["TV", "ONA", "OVA", "Special", "Movie"]
+
+
+def test_web_type_sorting_keeps_year_descending_inside_each_type():
+    rows = [
+        {"tipo": "TV", "ano_temporada": "2020 fall", "titulo_romanizado": "Older"},
+        {"tipo": "TV", "ano_temporada": "2024 fall", "titulo_romanizado": "Newer"},
+    ]
+    ordered = sorted(rows, key=web_app.chave_ordenacao_anime)
+    assert [row["titulo_romanizado"] for row in ordered] == ["Newer", "Older"]
+
+
+def test_web_type_sorting_accepts_portuguese_and_tv_special_aliases():
+    rows = [
+        {"tipo": "Movie", "ano_temporada": "2022 fall", "titulo_romanizado": "Movie"},
+        {"tipo": "Especial", "ano_temporada": "2023 fall", "titulo_romanizado": "Especial"},
+        {"tipo": "TV Special", "ano_temporada": "2024 fall", "titulo_romanizado": "TV special"},
+    ]
+    ordered = sorted(rows, key=web_app.chave_ordenacao_anime)
+    assert [row["titulo_romanizado"] for row in ordered] == ["TV special", "Especial", "Movie"]
