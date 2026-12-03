@@ -322,8 +322,119 @@ def normalize_type(value: Any) -> str:
     return {"especial": "special", "tv special": "special", "film": "movie"}.get(raw, raw)
 
 
+PORTUGUESE_WORDS = {
+    "a", "as", "o", "os", "um", "uma", "uns", "umas", "de", "do", "da",
+    "dos", "das", "em", "no", "na", "nos", "nas", "por", "para", "com",
+    "sem", "que", "e", "ou", "mas", "se", "ao", "aos", "sua", "seu",
+    "suas", "seus", "ele", "ela", "eles", "elas", "seu", "sua", "seus",
+    "suas", "quando", "onde", "como", "mais", "tambem", "durante", "apos",
+    "entre", "sobre", "pelo", "pela", "pelos", "pelas", "esta", "este",
+    "estao", "foi", "sao", "tem", "tendo", "jovem", "garoto", "garota",
+    "mundo", "historia", "vida", "porem", "enquanto", "porque",
+}
+ENGLISH_WORDS = {
+    "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at",
+    "for", "with", "without", "from", "by", "as", "is", "are", "was",
+    "were", "be", "been", "being", "his", "her", "their", "its", "he",
+    "she", "they", "him", "them", "who", "which", "when", "where",
+    "what", "while", "after", "before", "this", "that", "these", "those",
+    "young", "boy", "girl", "world", "story", "life", "season",
+}
+SEQUEL_PLACEHOLDER = re.compile(
+    r"^\s*(?:segunda|terceira|quarta|quinta|sexta)\s+temporada\s+de\b"
+    r"|^\s*(?:the\s+)?(?:second|third|fourth|fifth|sixth)\s+season\s+of\b"
+    r"|^\s*(?:sequel\s+to|continua[cç][aã]o\s+de|sequ[eê]ncia\s+de)\b",
+    re.IGNORECASE,
+)
+
+
+def is_portuguese_synopsis(value: Any) -> bool:
+    """Aceita apenas textos com sinais suficientes de português; não traduz."""
+    text = str(value or "").strip()
+    if len(text) < 35 or SEQUEL_PLACEHOLDER.search(text):
+        return False
+    words = re.findall(r"[a-záàâãéêíóôõúüç]+", text.casefold())
+    if not words:
+        return False
+    portuguese_score = sum(word in PORTUGUESE_WORDS for word in words)
+    english_score = sum(word in ENGLISH_WORDS for word in words)
+    has_pt_specific = bool(re.search(r"[ãõç]", text.casefold()))
+    if has_pt_specific and portuguese_score >= 1 and portuguese_score >= english_score:
+        return True
+    return portuguese_score >= 2 and portuguese_score > english_score
+
+
+def jikan_get(path: str) -> dict[str, Any] | None:
+    """Consulta Jikan sob demanda; falhas não impedem as outras fontes."""
+    try:
+        response = requests.get(f"https://api.jikan.moe/v4/{path.lstrip('/')}", timeout=15)
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data") if isinstance(payload, dict) else None
+        return data if isinstance(data, dict) else None
+    except (requests.RequestException, ValueError, TypeError):
+        return None
+
+
+def find_first_season_mal_id(mal_id: int) -> int:
+    """Segue relações explícitas de Prequel até a primeira obra da cadeia."""
+    current = int(mal_id)
+    visited = {current}
+    for _ in range(8):
+        try:
+            response = requests.get(
+                f"https://api.jikan.moe/v4/anime/{current}/relations", timeout=15
+            )
+            response.raise_for_status()
+            payload = response.json()
+            relations = payload.get("data", []) if isinstance(payload, dict) else []
+        except (requests.RequestException, ValueError, TypeError):
+            break
+        prequels = []
+        for relation in relations if isinstance(relations, list) else []:
+            if not isinstance(relation, dict) or str(relation.get("relation", "")).casefold() != "prequel":
+                continue
+            entries = relation.get("entry") or []
+            prequels.extend(
+                entry for entry in entries
+                if isinstance(entry, dict)
+                and entry.get("type") == "anime"
+                and str(entry.get("mal_id", "")).isdigit()
+            )
+        if not prequels:
+            break
+        # Quando há mais de uma entrada, prioriza uma série de TV; evita
+        # seguir filmes ou especiais se a relação também indicar a temporada.
+        prequels.sort(key=lambda entry: (
+            0 if str(entry.get("name", "")).strip() else 1,
+            int(entry.get("mal_id", 0)),
+        ))
+        next_id = int(prequels[0]["mal_id"])
+        if next_id in visited:
+            break
+        visited.add(next_id)
+        current = next_id
+    return current
+
+
+def anime_for_mal_id(mal_id: int, fallback: dict[str, Any]) -> dict[str, Any]:
+    """Monta os títulos e metadados da obra-base usando a ficha do Jikan."""
+    detail = jikan_get(f"anime/{mal_id}/full") or {}
+    aired = detail.get("aired") if isinstance(detail.get("aired"), dict) else {}
+    aired_from = str(aired.get("from") or "")
+    year = detail.get("year") or (int(aired_from[:4]) if aired_from[:4].isdigit() else None)
+    return {
+        **fallback,
+        "mal_id": mal_id,
+        "titulo_romanizado": detail.get("title") or fallback.get("titulo_romanizado"),
+        "titulo_ingles": detail.get("title_english") or fallback.get("titulo_ingles"),
+        "ano_temporada": year or fallback.get("ano_temporada"),
+        "tipo": detail.get("type") or fallback.get("tipo"),
+    }
+
+
 def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
-    """Busca uma sinopse já disponível em português; nunca traduz texto."""
+    """Primeira fonte: Eureka Animes, somente quando a descrição está em português."""
     candidates = [anime.get("titulo_romanizado"), anime.get("titulo_ingles")]
     candidates = [value for value in candidates if str(value or "").strip()]
     if not candidates:
@@ -354,10 +465,12 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
         return None
     year = year_of(anime)
     anime_type = normalize_type(anime.get("tipo"))
+
     def candidate_score(item: dict[str, Any]) -> tuple[int, int]:
         year_match = int(bool(year and item.get("year") and int(item["year"]) == year))
         type_match = int(bool(anime_type and normalize_type(item.get("type")) == anime_type))
         return (year_match, type_match)
+
     exact.sort(key=candidate_score, reverse=True)
     if len(exact) > 1 and candidate_score(exact[0]) == candidate_score(exact[1]):
         return None
@@ -370,7 +483,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     detail_payload = detail_response.json()
     detail = detail_payload.get("data", {}) if isinstance(detail_payload, dict) else {}
     synopsis = str(detail.get("synopsis") or "").strip()
-    if not synopsis:
+    if not is_portuguese_synopsis(synopsis):
         return None
     slug = detail.get("slug") or chosen.get("slug")
     from datetime import datetime
@@ -383,30 +496,113 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def find_anilist_synopsis(mal_id: int) -> dict[str, Any] | None:
+    """Segunda fonte: descrição do AniList, somente se estiver em português."""
+    query = """
+    query ($malId: Int) {
+      Media(idMal: $malId, type: ANIME) {
+        id
+        title { romaji english }
+        description(asHtml: false)
+      }
+    }
+    """
+    try:
+        response = requests.post(
+            "https://graphql.anilist.co",
+            json={"query": query, "variables": {"malId": mal_id}},
+            timeout=20,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        media = (payload.get("data") or {}).get("Media") or {}
+        synopsis = str(media.get("description") or "").strip()
+        if not is_portuguese_synopsis(synopsis):
+            return None
+        from datetime import datetime
+        return {
+            "texto_pt": synopsis,
+            "fonte": "AniList",
+            "fonte_url": f"https://anilist.co/anime/{media.get('id')}" if media.get("id") else "https://anilist.co/",
+            "titulo_fonte": (media.get("title") or {}).get("romaji") or "",
+            "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+    except (requests.RequestException, ValueError, TypeError):
+        return None
+
+
+def find_jikan_synopsis(mal_id: int) -> dict[str, Any] | None:
+    """Terceira fonte: sinopse da ficha MAL via Jikan, sem aceitar inglês."""
+    detail = jikan_get(f"anime/{mal_id}/full") or {}
+    synopsis = str(detail.get("synopsis") or "").strip()
+    if not is_portuguese_synopsis(synopsis):
+        return None
+    from datetime import datetime
+    return {
+        "texto_pt": synopsis,
+        "fonte": "MyAnimeList (Jikan)",
+        "fonte_url": f"https://myanimelist.net/anime/{mal_id}",
+        "titulo_fonte": detail.get("title") or "",
+        "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+
+
+def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> dict[str, Any] | None:
+    """Tenta fontes em sequência e descarta qualquer resultado identificado como inglês."""
+    source_anime = anime_for_mal_id(source_mal_id, anime) if source_mal_id != int(anime.get("mal_id") or 0) else anime
+    attempts = (
+        lambda: find_eureka_synopsis(source_anime),
+        lambda: find_anilist_synopsis(source_mal_id),
+        lambda: find_jikan_synopsis(source_mal_id),
+    )
+    for attempt in attempts:
+        try:
+            result = attempt()
+        except (requests.RequestException, ValueError, TypeError):
+            result = None
+        if result and is_portuguese_synopsis(result.get("texto_pt")):
+            result["mal_id_sinopse"] = source_mal_id
+            result["titulo_sinopse"] = source_anime.get("titulo_romanizado") or ""
+            return result
+    return None
+
+
 @app.get("/api/animes/<int:mal_id>/sinopse")
 def api_synopsis(mal_id: int):
     catalog = load_catalog()
     anime = next((row for row in catalog if int(row.get("mal_id") or 0) == mal_id), None)
     if anime is None:
         return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+
+    # Para continuações, procura a primeira obra da cadeia de prequelas.
+    # Se a API de relações falhar, mantém o MAL ID solicitado como alternativa.
+    first_season_id = find_first_season_mal_id(mal_id)
     cache = read_json(SYNOPSIS_CACHE_PATH, {})
     if not isinstance(cache, dict):
         cache = {}
     cached = cache.get(str(mal_id))
-    if isinstance(cached, dict) and cached.get("texto_pt"):
+    if (
+        isinstance(cached, dict)
+        and is_portuguese_synopsis(cached.get("texto_pt"))
+        and int(cached.get("mal_id_sinopse") or cached.get("mal_id") or 0) == first_season_id
+    ):
         return jsonify({**cached, "cached": True})
-    try:
-        result = find_eureka_synopsis(anime)
-    except requests.RequestException:
-        return jsonify({"error": "A fonte de sinopses está indisponível no momento. Tente novamente mais tarde."}), 502
-    except (ValueError, TypeError):
-        return jsonify({"error": "A fonte retornou uma resposta inválida. Tente novamente mais tarde."}), 502
+
+    result = find_synopsis_with_fallback(anime, first_season_id)
     if not result:
-        return jsonify({"error": "Não encontrei uma sinopse em português com correspondência segura para este anime."}), 404
-    result.update({"mal_id": mal_id, "idioma": "pt-BR"})
+        return jsonify({
+            "error": "Não encontrei uma sinopse em português nas fontes consultadas. Textos em inglês foram descartados."
+        }), 404
+
+    result.update({
+        "mal_id": mal_id,
+        "idioma": "pt-BR",
+        "franquia_primeira_temporada": first_season_id != mal_id,
+    })
     cache[str(mal_id)] = result
     write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
     return jsonify({**result, "cached": False})
+
 
 @app.get("/api/health")
 def health():
