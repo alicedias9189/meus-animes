@@ -732,3 +732,45 @@ def test_classification_removal_registry_supports_special_page_aliases():
         {"dados/excluidos": [601]},
     )
     assert [row["mal_id"] for row in visible] == [602]
+
+
+
+def test_custom_rule_can_match_nested_anilist_tag_and_exclude():
+    anime = make_anime(tags=[{"nome": "Idols (Female)", "relevancia": 90}])
+    rule = {"id": "1", "nome": "Excluir idols", "campo": "tags_anilist.nome",
+            "operador": "contem", "valor": "Idols (Female)", "acao": "excluir"}
+    assert app.regra_personalizada_corresponde(anime, rule)
+    result = app.aplicar_regras_personalizadas(app.avaliar_anime(anime, CFG), [rule], CFG)
+    assert result["classificacao"] == "Excluido"
+    assert "1" in result["regras_personalizadas_aplicadas"]
+
+
+def test_custom_rule_can_approve_matching_anime_into_folder():
+    anime = make_anime(genres=["Comedy"], language="ja", gender="Homem")
+    base = app.avaliar_anime(anime, CFG)
+    rule = {"id": "2", "nome": "Aprovar comédia", "campo": "generos_mal",
+            "operador": "contem", "valor": "Comedy", "acao": "aprovar", "destino": "Principal"}
+    result = app.aplicar_regras_personalizadas(base, [rule], CFG)
+    assert result["classificacao"] == "Principal"
+    assert "Principal" in result["pastas_aprovadas"]
+
+
+def test_custom_rule_exclusion_overrides_custom_approval():
+    anime = make_anime(genres=["Comedy"], language="ja", gender="Homem")
+    base = app.avaliar_anime(anime, CFG)
+    rules = [
+        {"id": "1", "campo": "generos_mal", "operador": "contem", "valor": "Comedy",
+         "acao": "aprovar", "destino": "Principal"},
+        {"id": "2", "campo": "titulo_romanizado", "operador": "existe",
+         "acao": "excluir", "nome": "Bloqueio"}
+    ]
+    result = app.aplicar_regras_personalizadas(base, rules, CFG)
+    assert result["classificacao"] == "Excluido"
+    assert result["pastas_aprovadas"] == []
+
+
+def test_custom_rule_numeric_comparison():
+    anime = make_anime()
+    anime["episodios"] = 24
+    rule = {"campo": "episodios", "operador": "maior", "valor": "12"}
+    assert app.regra_personalizada_corresponde(anime, rule)
