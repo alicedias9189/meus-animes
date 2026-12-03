@@ -1183,7 +1183,23 @@ def reconstruir_historico_classificacao(
 
 
 def valores_campo_regra(anime, campo):
-    if campo.casefold() in {"categorias", "todas_categorias"}:
+    # Atalhos de classificação: o campo abrangente inclui todas as fontes.
+    aliases = {
+        "categoria": "categorias",
+        "todas_categorias": "categorias",
+        "temas": "temas_mal",
+        "tema": "temas_mal",
+        "demografia": "demografia_mal",
+        "demografias": "demografia_mal",
+        "tags_anilist": "tags_anilist.nome",
+        "tags": "tags_anilist.nome",
+        "generos": "generos_mal",
+        "generos_mal": "generos_mal",
+        "generos_anilist": "generos_anilist",
+    }
+    normalized_field = campo.casefold().strip()
+    campo = aliases.get(normalized_field, campo)
+    if campo.casefold() == "categorias":
         return todas_categorias(anime)
     values = [anime]
     for part in campo.split("."):
