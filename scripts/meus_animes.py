@@ -1181,6 +1181,50 @@ def reconstruir_historico_classificacao(
     return {key: sorted(ids) for key, ids in members.items()}
 
 
+MODOS_CLASSIFICACAO = ("completa", "exclusoes", "aprovacao", "genero", "idioma")
+
+
+def deve_reclassificar_anime(
+    anime: dict[str, Any],
+    modo: str,
+    termos: list[str] | None = None,
+    mal_ids: set[int] | None = None,
+) -> bool:
+    """Seleciona registros de acordo com o tipo de alteração da taxonomia."""
+    mal_id = int(anime.get("mal_id") or 0)
+    explicit_id = bool(mal_ids and mal_id in mal_ids)
+    classification = str(anime.get("classificacao") or "")
+    gender = str(anime.get("genero_personagem") or "").strip().casefold().replace("_", " ")
+    language = str(anime.get("idioma_original") or "").strip().casefold()
+
+    if modo == "completa":
+        return True
+    if modo == "exclusoes":
+        # Uma nova exclusão nunca reconsidera títulos já excluídos.
+        if classification == "Excluido":
+            return False
+        if explicit_id:
+            return True
+        if not termos:
+            return False
+        return bool(tem_termo(todas_categorias(anime), termos))
+    if modo == "aprovacao":
+        # Uma regra positiva só pode tirar do Fora_do_escopo obras cujo
+        # gênero do personagem e idioma já estejam resolvidos.
+        return (
+            classification == "Fora_do_escopo"
+            and gender in {"homem", "mulher"}
+            and language not in {"", "unknown", "desconhecido"}
+        )
+    if modo == "genero":
+        return explicit_id or gender in {"", "revisar genero"}
+    if modo == "idioma":
+        return explicit_id or language in {"", "unknown", "desconhecido"}
+    raise ValueError(
+        f"Modo inválido: {modo}. Opções: {', '.join(MODOS_CLASSIFICACAO)}"
+    )
+
+
 def formatar_duracao_classificacao(segundos: float) -> str:
     """Formata a duração final da classificação em um formato legível."""
     total = max(0, int(round(segundos)))
@@ -1193,7 +1237,21 @@ def formatar_duracao_classificacao(segundos: float) -> str:
     return f"{max(0.0, float(segundos)):.1f} s".replace(".", ",")
 
 
-def classificar(cfg: dict[str, Any]) -> None:
+def classificar(
+    cfg: dict[str, Any],
+    modo: str = "completa",
+    termos: list[str] | None = None,
+    mal_ids: set[int] | None = None,
+) -> None:
+    if modo not in MODOS_CLASSIFICACAO:
+        raise ValueError(f"Modo inválido: {modo}")
+    if modo == "exclusoes" and not termos and not mal_ids:
+        raise ValueError(
+            "No modo exclusoes, informe --termo ou --mal-id para limitar a alteração."
+        )
+    if termos and modo != "exclusoes":
+        raise ValueError("--termo só pode ser usado com --modo exclusoes.")
+
     inicio_classificacao = time.perf_counter()
     if not CATALOG_JSON.exists():
         raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
@@ -1208,8 +1266,13 @@ def classificar(cfg: dict[str, Any]) -> None:
     overrides = load_json(OVERRIDES_PATH, {})
     external_map, gender_map = carregar_enriquecimentos()
     evaluated = []
+    reclassificados_ids: set[int] = set()
     for anime in animes:
         mid = int(anime.get("mal_id") or 0)
+        if not deve_reclassificar_anime(anime, modo, termos, mal_ids):
+            evaluated.append(anime)
+            continue
+
         anime["override"] = {**(overrides.get(str(mid), {}) or {})}
         if mid in external_map:
             anime["categorias_externas"] = external_map[mid]
@@ -1222,6 +1285,8 @@ def classificar(cfg: dict[str, Any]) -> None:
             anime["genero_personagem"] = manual_gender["genero_personagem"]
             anime["personagem_referencia"] = manual_gender.get("personagem", "")
         evaluated.append(avaliar_anime(anime, cfg))
+        if mid:
+            reclassificados_ids.add(mid)
 
     for gender in ["Homem", "Mulher"]:
         for sub in subfolders:
@@ -1293,24 +1358,45 @@ def classificar(cfg: dict[str, Any]) -> None:
         previous_ids = set(previous_members.get(key, []))
         novos_por_pasta[key] = ids_novos_na_pasta(current_ids, previous_ids) if key in previous_members else set()
 
-    principal_rows = [
-        anime for anime in evaluated
-        if anime.get("classificacao") != "Excluido"
-        and anime.get("genero_personagem") in {"Homem", "Mulher"}
-        and "Principal" in (anime.get("pastas_aprovadas") or [])
-        and int(anime.get("mal_id") or 0) not in {
-            int(value) for value in (
-                removed_pages.get(f"{anime.get('genero_personagem')}/Principal", []) or []
-            ) if str(value).isdigit()
-        }
-    ]
-    exportar_ods(PRINCIPAL_ODS, principal_rows, ODS_FIELDS)
-    exportar_ods(CATALOG_ODS, evaluated, ODS_FIELDS)
+    previous_sets = {
+        key: {int(value) for value in values if str(value).isdigit()}
+        for key, values in previous_members.items()
+    }
+    changed_page_keys = {
+        key for key, current_ids in current_members.items()
+        if current_ids != previous_sets.get(key, set())
+    }
+
+    if modo == "completa":
+        chaves_para_exportar = set(folder_rows)
+        principal_changed = True
+        exportar_ods(CATALOG_ODS, evaluated, ODS_FIELDS)
+        gerar_relatorio_extras(evaluated, cfg)
+    else:
+        # Só regenera páginas cuja composição realmente mudou.
+        chaves_para_exportar = changed_page_keys
+        previous_principal = previous_sets.get("Homem/Principal", set()) | previous_sets.get("Mulher/Principal", set())
+        current_principal = current_members.get("Homem/Principal", set()) | current_members.get("Mulher/Principal", set())
+        principal_changed = previous_principal != current_principal
+
+    if principal_changed:
+        principal_rows = [
+            anime for anime in evaluated
+            if anime.get("classificacao") != "Excluido"
+            and anime.get("genero_personagem") in {"Homem", "Mulher"}
+            and "Principal" in (anime.get("pastas_aprovadas") or [])
+            and int(anime.get("mal_id") or 0) not in {
+                int(value) for value in (
+                    removed_pages.get(f"{anime.get('genero_personagem')}/Principal", []) or []
+                ) if str(value).isdigit()
+            }
+        ]
+        exportar_ods(PRINCIPAL_ODS, principal_rows, ODS_FIELDS)
 
     for key, (path, rows) in folder_rows.items():
-        exportar_pasta_com_anos(path, rows, key, novos_por_pasta)
+        if key in chaves_para_exportar:
+            exportar_pasta_com_anos(path, rows, key, novos_por_pasta)
 
-    gerar_relatorio_extras(evaluated, cfg)
     formatar_planilhas_pendentes()
     save_json(CATALOG_JSON, evaluated)
 
@@ -1322,7 +1408,9 @@ def classificar(cfg: dict[str, Any]) -> None:
     })
     arquivar_saidas_csv_legadas()
 
-    print(f"Obras analisadas: {len(evaluated)}")
+    print(f"Modo de classificação: {modo}")
+    print(f"Registros reavaliados: {len(reclassificados_ids)} de {len(evaluated)}")
+    print(f"Obras no catálogo: {len(evaluated)}")
     print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
     print(f"Revisar gênero: {len(gender_review)} | Revisar idioma: {len(lang_review)}")
     for key in sorted(groups):
@@ -1349,11 +1437,32 @@ def main() -> None:
         p.add_argument("--sem-anilist", dest="anilist", action="store_false")
         p.add_argument("--sem-detalhes-mal", dest="detalhes_mal", action="store_false")
         p.set_defaults(anilist=True, detalhes_mal=True)
-    sub.add_parser("classificar")
+    p_classificar = sub.add_parser("classificar")
+    p_classificar.add_argument(
+        "--modo",
+        choices=MODOS_CLASSIFICACAO,
+        default="completa",
+        help="completa, exclusoes, aprovacao, genero ou idioma",
+    )
+    p_classificar.add_argument(
+        "--termo",
+        action="append",
+        default=[],
+        help="Termo da nova exclusão; pode ser repetido e só funciona com exclusoes.",
+    )
+    p_classificar.add_argument(
+        "--mal-id",
+        action="append",
+        type=int,
+        default=[],
+        help="Reavalia explicitamente este MAL ID; pode ser repetido.",
+    )
     args = parser.parse_args()
     if args.command in {"coletar", "tudo"}:
         coletar(args, cfg)
-    if args.command in {"classificar", "tudo"}:
+    if args.command == "classificar":
+        classificar(cfg, modo=args.modo, termos=args.termo, mal_ids=set(args.mal_id))
+    elif args.command == "tudo":
         classificar(cfg)
 
 
