@@ -178,6 +178,45 @@
     addTagGroup(genreArea, "AniList", anime.genres_anilist, "tag anilist-tag");
     card.appendChild(genreArea);
 
+    const synopsisToggle = element("button", "synopsis-toggle", "Sinopse");
+    synopsisToggle.type = "button";
+    synopsisToggle.setAttribute("aria-expanded", "false");
+    const synopsisPanel = element("section", "synopsis-panel");
+    synopsisPanel.hidden = true;
+    synopsisToggle.addEventListener("click", async () => {
+      const opening = synopsisPanel.hidden;
+      synopsisPanel.hidden = !opening;
+      synopsisToggle.setAttribute("aria-expanded", opening ? "true" : "false");
+      if (!opening || synopsisPanel.dataset.loaded === "true" || synopsisPanel.dataset.loading === "true") return;
+      synopsisPanel.dataset.loading = "true";
+      synopsisPanel.replaceChildren(element("p", "synopsis-loading", "Buscando sinopse em português…"));
+      synopsisToggle.disabled = true;
+      try {
+        const data = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse");
+        synopsisPanel.replaceChildren();
+        synopsisPanel.appendChild(element("p", "synopsis-text", data.texto_pt));
+        const source = element("a", "synopsis-source", "Fonte: " + (data.fonte || "Eureka Animes"));
+        source.href = data.fonte_url || "https://eurekanimes.com.br/";
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        synopsisPanel.appendChild(source);
+        synopsisPanel.dataset.loaded = "true";
+      } catch (error) {
+        synopsisPanel.replaceChildren(element("p", "synopsis-error", error.message));
+        const retry = element("button", "synopsis-retry", "Tentar novamente");
+        retry.type = "button";
+        retry.addEventListener("click", () => {
+          synopsisPanel.dataset.loading = "false";
+          synopsisPanel.hidden = true;
+          synopsisToggle.click();
+        });
+        synopsisPanel.appendChild(retry);
+      } finally {
+        synopsisPanel.dataset.loading = "false";
+        synopsisToggle.disabled = false;
+      }
+    });
+    card.append(synopsisToggle, synopsisPanel);
     if ((anime.themes && anime.themes.length) || (anime.demographics && anime.demographics.length)) {
       const extras = element("div", "extra-info");
       if (anime.themes?.length) {
