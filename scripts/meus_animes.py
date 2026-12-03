@@ -738,19 +738,34 @@ def coletar(args: argparse.Namespace, cfg: dict[str, Any]) -> list[dict[str, Any
 
 
 def todas_categorias(anime: dict[str, Any]) -> list[str]:
-    result = []
+    """Agrega classificações do MAL, AniList e fontes externas.
+
+    Para tags do AniList, inclui tanto o nome específico quanto a categoria
+    semântica (por exemplo, "Super Robot" e "Theme-Sci-Fi-Mecha").
+    """
+    result: list[str] = []
+
+    def adicionar(value: Any) -> None:
+        if value is None:
+            return
+        text = str(value).strip()
+        if text and text not in result:
+            result.append(text)
+
     for field in ("generos_mal", "temas_mal", "demografia_mal", "generos_anilist"):
         for value in anime.get(field, []) or []:
-            if value and value not in result:
-                result.append(str(value))
+            adicionar(value)
+
     for tag in anime.get("tags_anilist", []) or []:
-        name = tag.get("nome") if isinstance(tag, dict) else str(tag)
-        if name and name not in result:
-            result.append(name)
+        if isinstance(tag, dict):
+            adicionar(tag.get("nome"))
+            adicionar(tag.get("categoria"))
+        else:
+            adicionar(tag)
+
     for external in anime.get("categorias_externas", []) or []:
         for name in external.get("categorias_lista", []) or []:
-            if name and name not in result:
-                result.append(name)
+            adicionar(name)
     return result
 
 
@@ -1193,6 +1208,8 @@ def valores_campo_regra(anime, campo):
         "demografias": "demografia_mal",
         "tags_anilist": "tags_anilist.nome",
         "tags": "tags_anilist.nome",
+        "tags_anilist_nome": "tags_anilist.nome",
+        "tags_anilist_categoria": "tags_anilist.categoria",
         "generos": "generos_mal",
         "generos_mal": "generos_mal",
         "generos_anilist": "generos_anilist",
@@ -1589,7 +1606,7 @@ def main() -> None:
     sub_regra.add_parser("listar")
     p_add = sub_regra.add_parser("adicionar")
     p_add.add_argument("--nome", required=True)
-    p_add.add_argument("--campo", required=True, help="Ex.: categorias, idioma_original, tags_anilist.nome")
+    p_add.add_argument("--campo", required=True, help="Ex.: categorias (todas as fontes), temas_mal, tags_anilist.nome, tags_anilist.categoria, idioma_original")
     p_add.add_argument("--operador", choices=["contem", "igual", "diferente", "maior", "menor", "existe", "nao_existe", "regex"], default="contem")
     p_add.add_argument("--valor")
     p_add.add_argument("--acao", choices=["excluir", "aprovar", "adicionar_pasta", "marcar_contextual"], required=True)
