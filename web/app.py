@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 
 import requests
@@ -353,7 +354,12 @@ def is_portuguese_synopsis(value: Any) -> bool:
     text = str(value or "").strip()
     if len(text) < 35 or SEQUEL_PLACEHOLDER.search(text):
         return False
-    words = re.findall(r"[a-záàâãéêíóôõúüç]+", text.casefold())
+    raw_words = re.findall(r"[a-záàâãéêíóôõúüç]+", text.casefold())
+    words = [
+        "".join(char for char in unicodedata.normalize("NFKD", word)
+                if not unicodedata.combining(char))
+        for word in raw_words
+    ]
     if not words:
         return False
     portuguese_score = sum(word in PORTUGUESE_WORDS for word in words)
@@ -367,6 +373,9 @@ def is_portuguese_synopsis(value: Any) -> bool:
 def jikan_get(path: str) -> dict[str, Any] | None:
     """Consulta Jikan sob demanda; falhas não impedem as outras fontes."""
     try:
+        # Jikan aplica limite de frequência; esta pausa mantém as consultas
+        # sequenciais abaixo do limite usual da API.
+        time.sleep(0.4)
         response = requests.get(f"https://api.jikan.moe/v4/{path.lstrip('/')}", timeout=15)
         response.raise_for_status()
         payload = response.json()
@@ -377,11 +386,13 @@ def jikan_get(path: str) -> dict[str, Any] | None:
 
 
 def find_first_season_mal_id(mal_id: int) -> int:
-    """Segue relações explícitas de Prequel até a primeira obra da cadeia."""
+    """Segue relações explícitas de prequela e prioriza a primeira série de TV."""
     current = int(mal_id)
+    first_tv_id = None
     visited = {current}
     for _ in range(8):
         try:
+            time.sleep(0.4)
             response = requests.get(
                 f"https://api.jikan.moe/v4/anime/{current}/relations", timeout=15
             )
@@ -403,18 +414,27 @@ def find_first_season_mal_id(mal_id: int) -> int:
             )
         if not prequels:
             break
-        # Quando há mais de uma entrada, prioriza uma série de TV; evita
-        # seguir filmes ou especiais se a relação também indicar a temporada.
-        prequels.sort(key=lambda entry: (
-            0 if str(entry.get("name", "")).strip() else 1,
-            int(entry.get("mal_id", 0)),
-        ))
-        next_id = int(prequels[0]["mal_id"])
-        if next_id in visited:
+
+        candidates = []
+        for entry in prequels:
+            candidate_id = int(entry["mal_id"])
+            if candidate_id in visited:
+                continue
+            detail = jikan_get(f"anime/{candidate_id}/full") or {}
+            candidates.append((candidate_id, str(detail.get("type") or "").casefold()))
+
+        if not candidates:
             break
+        # A relação Prequel é a evidência de continuidade. Entre várias
+        # entradas, escolhe TV primeiro; caso não exista, segue a primeira.
+        candidates.sort(key=lambda item: (0 if item[1] == "tv" else 1, item[0]))
+        next_id, _ = candidates[0]
         visited.add(next_id)
         current = next_id
-    return current
+        if _ == "tv":
+            first_tv_id = next_id
+
+    return first_tv_id or current
 
 
 def anime_for_mal_id(mal_id: int, fallback: dict[str, Any]) -> dict[str, Any]:
