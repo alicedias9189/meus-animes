@@ -150,3 +150,56 @@ def test_web_type_sorting_accepts_portuguese_and_tv_special_aliases():
     ]
     ordered = sorted(rows, key=web_app.chave_ordenacao_anime)
     assert [row["titulo_romanizado"] for row in ordered] == ["TV special", "Especial", "Movie"]
+
+def test_synopsis_endpoint_uses_portuguese_source_and_caches_result(monkeypatch, tmp_path):
+    anime = sample_anime(901, "Sousou no Frieren", year=2023)
+    setup_web_paths(monkeypatch, tmp_path, [anime])
+    cache_path = tmp_path / "sinopses_pt.json"
+    monkeypatch.setattr(web_app, "SYNOPSIS_CACHE_PATH", cache_path)
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return self.payload
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/anime/search"):
+            return FakeResponse({"data": [{"id": 44, "slug": "sousou-no-frieren", "title": "Sousou no Frieren", "year": 2023, "type": "TV"}]})
+        return FakeResponse({"data": {"title": "Sousou no Frieren", "title_pt": "Frieren e a Jornada para o Além", "slug": "sousou-no-frieren", "synopsis": "Uma elfa maga inicia uma nova jornada após o fim da aventura."}})
+
+    monkeypatch.setattr(web_app.requests, "get", fake_get)
+    web_app.app.config.update(TESTING=True)
+    client = web_app.app.test_client()
+
+    first = client.get("/api/animes/901/sinopse")
+    second = client.get("/api/animes/901/sinopse")
+
+    assert first.status_code == 200
+    assert first.get_json()["idioma"] == "pt-BR"
+    assert first.get_json()["cached"] is False
+    assert second.get_json()["cached"] is True
+    assert len(calls) == 2
+
+
+def test_synopsis_endpoint_does_not_guess_when_title_has_no_exact_match(monkeypatch, tmp_path):
+    anime = sample_anime(902, "Titulo sem correspondencia", year=2020)
+    setup_web_paths(monkeypatch, tmp_path, [anime])
+    monkeypatch.setattr(web_app, "SYNOPSIS_CACHE_PATH", tmp_path / "sinopses_pt.json")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"data": [{"id": 45, "title": "Outro anime", "year": 2020, "type": "TV"}]}
+
+    monkeypatch.setattr(web_app.requests, "get", lambda *args, **kwargs: FakeResponse())
+    web_app.app.config.update(TESTING=True)
+    response = web_app.app.test_client().get("/api/animes/902/sinopse")
+    assert response.status_code == 404
+    assert not (tmp_path / "sinopses_pt.json").exists()
+
