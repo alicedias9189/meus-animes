@@ -406,8 +406,10 @@ def find_first_season_mal_id(mal_id: int) -> int:
             relations = payload.get("data", []) if isinstance(payload, dict) else []
         except (requests.RequestException, ValueError, TypeError):
             break
+        if not isinstance(relations, list):
+            relations = []
         prequels = []
-        for relation in relations if isinstance(relations, list) else []:
+        for relation in relations:
             if not isinstance(relation, dict) or str(relation.get("relation", "")).casefold() != "prequel":
                 continue
             entries = relation.get("entry") or []
@@ -433,10 +435,10 @@ def find_first_season_mal_id(mal_id: int) -> int:
         # A relação Prequel é a evidência de continuidade. Entre várias
         # entradas, escolhe TV primeiro; caso não exista, segue a primeira.
         candidates.sort(key=lambda item: (0 if item[1] == "tv" else 1, item[0]))
-        next_id, _ = candidates[0]
+        next_id, next_type = candidates[0]
         visited.add(next_id)
         current = next_id
-        if _ == "tv":
+        if next_type == "tv":
             first_tv_id = next_id
 
     return first_tv_id or current
