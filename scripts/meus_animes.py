@@ -1181,7 +1181,20 @@ def reconstruir_historico_classificacao(
     return {key: sorted(ids) for key, ids in members.items()}
 
 
+def formatar_duracao_classificacao(segundos: float) -> str:
+    """Formata a duração final da classificação em um formato legível."""
+    total = max(0, int(round(segundos)))
+    horas, resto = divmod(total, 3600)
+    minutos, segundos_restantes = divmod(resto, 60)
+    if horas:
+        return f"{horas} h {minutos:02d} min {segundos_restantes:02d} s"
+    if minutos:
+        return f"{minutos} min {segundos_restantes:02d} s"
+    return f"{max(0.0, float(segundos)):.1f} s".replace(".", ",")
+
+
 def classificar(cfg: dict[str, Any]) -> None:
+    inicio_classificacao = time.perf_counter()
     if not CATALOG_JSON.exists():
         raise SystemExit("Catálogo não encontrado. Execute primeiro o comando coletar.")
     animes = load_json(CATALOG_JSON, [])
@@ -1317,6 +1330,10 @@ def classificar(cfg: dict[str, Any]) -> None:
     print("Catálogo aprovado Principal: catalogo_animes.ods")
     print("Catálogo completo: dados/catalogo_completo.ods")
     print("Relatório: dados/relatorio_categorias_extras.ods")
+    print(
+        "Duração da classificação: "
+        + formatar_duracao_classificacao(time.perf_counter() - inicio_classificacao)
+    )
 
 
 
