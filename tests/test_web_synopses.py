@@ -27,10 +27,33 @@ class SynopsisLanguageTests(unittest.TestCase):
         )
 
 
+    @patch("web.app.find_jikan_synopsis")
+    @patch("web.app.find_anilist_synopsis")
+    @patch("web.app.find_eureka_synopsis")
+    def test_uses_next_source_when_eureka_returns_english(self, eureka, anilist, jikan):
+        eureka.return_value = {
+            "texto_pt": "A young boy who lives in a small town discovers a hidden power."
+        }
+        anilist.return_value = {
+            "texto_pt": (
+                "Uma jovem que vive em um mundo fantástico descobre poderes especiais "
+                "e parte em uma jornada para proteger seus amigos."
+            ),
+            "fonte": "AniList",
+        }
+        result = web_app.find_synopsis_with_fallback(
+            {"mal_id": 123, "titulo_romanizado": "Obra", "titulo_ingles": "Title"},
+            123,
+        )
+        self.assertEqual(result["fonte"], "AniList")
+        self.assertTrue(web_app.is_portuguese_synopsis(result["texto_pt"]))
+        jikan.assert_not_called()
+
+
 class FirstSeasonTests(unittest.TestCase):
     @patch("web.app.jikan_get")
     @patch("web.app.requests.get")
-    def test_follows_prequel_chain_and_returns_oldest_tv(self, get, jikan_get):
+    def test_follows_prequel_chain_and_returns_oldest_tv(self, jikan_get, get):
         def relation_response(prequel_id):
             response = Mock()
             response.raise_for_status.return_value = None
