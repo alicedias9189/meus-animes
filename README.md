@@ -37,6 +37,16 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
     python scripts/meus_animes.py classificar
 
+Modos seletivos para não reavaliar registros sem necessidade:
+
+- **Nova regra de exclusão:** `python scripts/meus_animes.py classificar --modo exclusoes --termo "Idols (Female)"`. Reavalia apenas itens ainda não excluídos que contenham o termo. Itens já excluídos não são reabertos. Repita `--termo` para acrescentar outros termos na mesma operação.
+- **Nova regra de aprovação:** `python scripts/meus_animes.py classificar --modo aprovacao`. Reavalia apenas obras em Fora_do_escopo com gênero de personagem e idioma definidos. As filas Revisar gênero e Revisar idioma, além das obras já aprovadas ou excluídas, ficam de fora.
+- **Correção do gênero do personagem:** `python scripts/meus_animes.py classificar --modo genero` reavalia a fila Revisar gênero. Use `--mal-id 12345` para um título específico; a opção pode ser repetida.
+- **Correção de idioma/origem:** `python scripts/meus_animes.py classificar --modo idioma` reavalia obras com idioma desconhecido. Use `--mal-id` para títulos específicos.
+- **Mudanças amplas ou estruturais:** `python scripts/meus_animes.py classificar --modo completa` reavalia todo o catálogo. Esse também é o modo padrão.
+
+Nos modos seletivos, o JSON completo é salvo, mas apenas as planilhas das páginas cuja composição mudou são regeneradas. A classificação não busca nem traduz sinopses; elas serão obtidas separadamente, somente quando solicitadas no aplicativo.
+
 Ao final, o comando informa o tempo total gasto na classificação, incluindo a geração e formatação das planilhas. O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Cada pasta contém a planilha consolidada `animes.ods` e também uma planilha `animes_ANO.ods` para cada ano presente naquela pasta. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
 
 A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
@@ -86,7 +96,7 @@ A lista de 34 animes, sem comentários nem nomes de personagens, está em `refer
 Abra as planilhas no LibreOffice Calc:
 
 - Categorias de Meus Animes, Goyabu, Animes Online CC etc.: dados/categorias_externas.ods; separe várias etiquetas com ponto e vírgula.
-- Gênero do personagem central: dados/genero_personagem.ods; aceita MAL ID ou título romanizado.
+- Gênero do personagem central: dados/genero_personagem.ods; aceita MAL ID ou título romanizado. A fila Revisar gênero se refere ao protagonista ou à predominância do elenco, com base em tags como Male Protagonist, Female Protagonist, Primarily Male Cast e Primarily Female Cast. Não é o gênero narrativo do anime nem a demografia Shounen/Shoujo. Quando as fontes não indicam uma predominância clara, o título fica nessa fila.
 - Exceções: config/overrides.json. Campos úteis: genero_personagem, categoria_principal, pais_origem, idioma_original, romance_entre_racas_diferentes, outra_raca_assume_forma_humana e racas.
 - Marcadores de origem: config/taxonomia.json, em origem.marcadores_pais; etiquetas externas como Donghua/China podem identificar a produção mesmo sem correspondência AniList.
 
