@@ -329,19 +329,27 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     if not candidates:
         return None
     search_title = str(candidates[0]).strip()
-    response = requests.get(EUREKA_API + "/anime/search", params={"q": search_title, "per_page": 25}, timeout=15)
-    response.raise_for_status()
-    payload = response.json()
-    results = payload.get("data", []) if isinstance(payload, dict) else []
     wanted_titles = {normalize_title(value) for value in candidates}
     exact = []
-    for item in results:
-        if not isinstance(item, dict):
-            continue
-        available = [item.get("title"), item.get("title_english"), item.get("title_pt")]
-        available.extend(item.get("title_synonyms") or [])
-        if wanted_titles.intersection(normalize_title(value) for value in available if value):
-            exact.append(item)
+    for query_title in candidates:
+        response = requests.get(
+            EUREKA_API + "/anime/search",
+            params={"q": str(query_title).strip(), "per_page": 25},
+            timeout=15,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        results = payload.get("data", []) if isinstance(payload, dict) else []
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            available = [item.get("title"), item.get("title_english"), item.get("title_pt")]
+            available.extend(item.get("title_synonyms") or [])
+            if wanted_titles.intersection(normalize_title(value) for value in available if value):
+                if item not in exact:
+                    exact.append(item)
+        if exact:
+            break
     if not exact:
         return None
     year = year_of(anime)
