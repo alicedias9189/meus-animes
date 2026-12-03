@@ -776,12 +776,27 @@ def test_custom_rule_numeric_comparison():
     assert app.regra_personalizada_corresponde(anime, rule)
 
 
-def test_custom_rule_categories_include_mal_genres_themes_demographics_and_anilist_tags():
-    anime = make_anime(tags=["Magic"])
+def test_custom_rule_categories_include_mal_fields_anilist_names_and_categories():
+    anime = make_anime(tags=[
+        {"nome": "Magic", "categoria": "Theme-Fantasy"},
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"}
+    ])
     anime["generos_mal"] = ["Action"]
     anime["temas_mal"] = ["Reincarnation"]
     anime["demografia_mal"] = ["Shounen"]
-    assert {"Action", "Reincarnation", "Shounen", "Magic"} <= set(app.valores_campo_regra(anime, "categorias"))
+    values = app.valores_campo_regra(anime, "categorias")
+    assert {"Action", "Reincarnation", "Shounen", "Magic",
+            "Theme-Fantasy", "Super Robot", "Theme-Sci-Fi-Mecha"} <= set(values)
+
+
+def test_anilist_tag_categories_do_not_change_legacy_classification_categories():
+    anime = make_anime(tags=[
+        {"nome": "Super Robot", "categoria": "Theme-Sci-Fi-Mecha"}
+    ])
+    legacy_values = app.todas_categorias(anime)
+    rule_values = app.valores_campo_regra(anime, "categorias")
+    assert "Theme-Sci-Fi-Mecha" not in legacy_values
+    assert "Theme-Sci-Fi-Mecha" in rule_values
 
 
 def test_custom_rule_categories_include_anilist_tag_names_and_categories():
