@@ -1206,11 +1206,12 @@ def regra_personalizada_corresponde(anime, regra):
     op, expected = regra.get("operador", "contem"), regra.get("valor", "")
     if op == "existe": return bool(values)
     if op == "nao_existe": return not values
+    if op == "diferente":
+        return bool(values) and all(normalizar(value) != normalizar(expected) for value in values)
     for value in values:
         actual = str(value)
         if op == "contem" and tem_termo([actual], [str(expected)]): return True
         if op == "igual" and normalizar(actual) == normalizar(expected): return True
-        if op == "diferente" and normalizar(actual) != normalizar(expected): return True
         if op in {"maior", "menor"}:
             try:
                 a, b = float(actual), float(expected)
@@ -1249,6 +1250,8 @@ def aplicar_regras_personalizadas(anime, regras, cfg):
             labels = anime.setdefault("anotacoes_regras_personalizadas", [])
             label = dest or str(rule.get("nome") or rid)
             if label not in labels: labels.append(label)
+            desired = anime.setdefault("categorias_desejadas_encontradas", [])
+            if label not in desired: desired.append(label)
             applied.append(rid)
     if excluded:
         anime["motivos_exclusao"] = sorted(set(excluded))
