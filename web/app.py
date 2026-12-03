@@ -7,6 +7,9 @@ import json
 import os
 import re
 import sys
+import unicodedata
+
+import requests
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +25,8 @@ import meus_animes as core  # noqa: E402
 CATALOG_JSON = ROOT / "dados" / "catalogo_animes.json"
 REMOVED_PAGES_PATH = ROOT / "dados" / "removidos_paginas.json"
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
+SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
+EUREKA_API = "https://eurekanimes.com.br/api"
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024
@@ -305,6 +310,95 @@ def api_remove():
         "remaining": new_count,
     })
 
+
+def normalize_title(value: Any) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", text.casefold()).strip()
+
+
+def normalize_type(value: Any) -> str:
+    raw = str(value or "").strip().casefold()
+    return {"especial": "special", "tv special": "special", "film": "movie"}.get(raw, raw)
+
+
+def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
+    """Busca uma sinopse já disponível em português; nunca traduz texto."""
+    candidates = [anime.get("titulo_romanizado"), anime.get("titulo_ingles")]
+    candidates = [value for value in candidates if str(value or "").strip()]
+    if not candidates:
+        return None
+    search_title = str(candidates[0]).strip()
+    response = requests.get(EUREKA_API + "/anime/search", params={"q": search_title, "per_page": 25}, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+    results = payload.get("data", []) if isinstance(payload, dict) else []
+    wanted_titles = {normalize_title(value) for value in candidates}
+    exact = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        available = [item.get("title"), item.get("title_english"), item.get("title_pt")]
+        available.extend(item.get("title_synonyms") or [])
+        if wanted_titles.intersection(normalize_title(value) for value in available if value):
+            exact.append(item)
+    if not exact:
+        return None
+    year = year_of(anime)
+    anime_type = normalize_type(anime.get("tipo"))
+    def candidate_score(item: dict[str, Any]) -> tuple[int, int]:
+        year_match = int(bool(year and item.get("year") and int(item["year"]) == year))
+        type_match = int(bool(anime_type and normalize_type(item.get("type")) == anime_type))
+        return (year_match, type_match)
+    exact.sort(key=candidate_score, reverse=True)
+    if len(exact) > 1 and candidate_score(exact[0]) == candidate_score(exact[1]):
+        return None
+    chosen = exact[0]
+    identifier = chosen.get("id") or chosen.get("slug")
+    if not identifier:
+        return None
+    detail_response = requests.get(f"{EUREKA_API}/anime/{identifier}", timeout=15)
+    detail_response.raise_for_status()
+    detail_payload = detail_response.json()
+    detail = detail_payload.get("data", {}) if isinstance(detail_payload, dict) else {}
+    synopsis = str(detail.get("synopsis") or "").strip()
+    if not synopsis:
+        return None
+    slug = detail.get("slug") or chosen.get("slug")
+    from datetime import datetime
+    return {
+        "texto_pt": synopsis,
+        "fonte": "Eureka Animes",
+        "fonte_url": f"https://eurekanimes.com.br/anime/{slug}" if slug else "https://eurekanimes.com.br/",
+        "titulo_fonte": detail.get("title_pt") or detail.get("title") or search_title,
+        "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/api/animes/<int:mal_id>/sinopse")
+def api_synopsis(mal_id: int):
+    catalog = load_catalog()
+    anime = next((row for row in catalog if int(row.get("mal_id") or 0) == mal_id), None)
+    if anime is None:
+        return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+    cache = read_json(SYNOPSIS_CACHE_PATH, {})
+    if not isinstance(cache, dict):
+        cache = {}
+    cached = cache.get(str(mal_id))
+    if isinstance(cached, dict) and cached.get("texto_pt"):
+        return jsonify({**cached, "cached": True})
+    try:
+        result = find_eureka_synopsis(anime)
+    except requests.RequestException:
+        return jsonify({"error": "A fonte de sinopses está indisponível no momento. Tente novamente mais tarde."}), 502
+    except (ValueError, TypeError):
+        return jsonify({"error": "A fonte retornou uma resposta inválida. Tente novamente mais tarde."}), 502
+    if not result:
+        return jsonify({"error": "Não encontrei uma sinopse em português com correspondência segura para este anime."}), 404
+    result.update({"mal_id": mal_id, "idioma": "pt-BR"})
+    cache[str(mal_id)] = result
+    write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+    return jsonify({**result, "cached": False})
 
 @app.get("/api/health")
 def health():
