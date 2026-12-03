@@ -37,7 +37,7 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
     python scripts/meus_animes.py classificar
 
-O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Cada pasta contém a planilha consolidada `animes.ods` e também uma planilha `animes_ANO.ods` para cada ano presente naquela pasta. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
+Ao final, o comando informa o tempo total gasto na classificação, incluindo a geração e formatação das planilhas. O programa cria Homem e Mulher, cada uma com Principal, Romance, Vampiro, Lobisomem e Demonio. Cada pasta contém a planilha consolidada `animes.ods` e também uma planilha `animes_ANO.ods` para cada ano presente naquela pasta. Casos sem gênero confirmado vão para Revisar_genero; países conhecidos com idioma ainda não mapeado vão para Revisar_idioma. Quando o país não é conhecido, assume-se JP/ja, com origem_status indicando que é uma presunção. Cada pasta contém animes.ods.
 
 A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
@@ -57,7 +57,7 @@ Abra no navegador:
 
     http://127.0.0.1:8000
 
-A interface permite pesquisar títulos, gêneros e temas pelo campo no cabeçalho, ao lado do caminho da página; filtrar por ano e navegar em páginas de resultados. A lista é paginada e não carrega o catálogo inteiro de uma vez. O aplicativo usa permanentemente o tema escuro, sem opção de alternância. A quantidade total de obras aparece ao lado de “Catálogo pessoal” na barra lateral.
+A interface permite pesquisar títulos, gêneros e temas pelo campo no cabeçalho, ao lado do caminho da página; filtrar por ano e navegar em páginas de resultados. Os resultados são ordenados por tipo nesta sequência: TV, ONA, OVA, Special/Especial e Movie; dentro de cada tipo, o ano mais recente aparece primeiro. A lista é paginada e não carrega o catálogo inteiro de uma vez. O aplicativo usa permanentemente o tema escuro, sem opção de alternância. A quantidade total de obras aparece ao lado de “Catálogo pessoal” na barra lateral.
 
 ### Remover um anime de uma página
 
@@ -67,7 +67,7 @@ O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os d
 
 ## Regras iniciais
 
-1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, Guro, ecchi, hentai, conteúdo adulto/+18, incesto, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.). A tag Gore do AniList só exclui quando sua relevância é 50/100 ou maior; abaixo de 50/100 ela não bloqueia. Sem relevância informada, o bloqueio é mantido por precaução. Escola/School não é mais um veto; funciona apenas como informação contextual.
+1. As exclusões são globais para todas as pastas: horror/terror, thriller/suspense, vingança/revenge, Guro, ecchi, hentai, conteúdo adulto/+18, incesto, kids/kodomo e todas as etiquetas LGBTQIA+ listadas na taxonomia (BL, Yaoi, Gei Comi/Bara, GL/Yuri, Class S, Otokonoko, Dansō, trans, Gender Bender, Omegaverse, subtexto queer etc.). A tag Gore do AniList só exclui quando sua relevância é 50/100 ou maior; abaixo de 50/100 ela não bloqueia. Sem relevância informada, o bloqueio é mantido por precaução. Escola/School não é mais um veto; funciona apenas como informação contextual.
 2. Romance como primeiro gênero MAL (ou override) vai para Romance. Romance secundário é excluído por padrão.
 3. Romance entre raças diferentes só passa pela exceção quando a outra raça assume forma humana. Registre a decisão no override do MAL ID.
 4. Vampiro, Lobisomem e Demônio vão para pastas isoladas dentro de Homem ou Mulher.
@@ -79,7 +79,7 @@ O registro original em `dados/catalogo_animes.json`, os detalhes em cache e os d
 
 ## Lista de referência e pesquisa de categorias
 
-A lista de 34 animes, sem comentários nem nomes de personagens, está em `referencias/lista_animes_referencia.txt`. A análise inicial dos gêneros, temas recorrentes e fontes externas está em `referencias/analise_generos_e_fontes.md`; a avaliação dos temas candidatos e as decisões implementadas estão em `referencias/resultado_teste_temas.md`.
+A lista de 34 animes, sem comentários nem nomes de personagens, está em `referencias/lista_animes_referencia.txt`. A análise inicial dos gêneros, temas recorrentes e fontes externas está em `referencias/analise_generos_e_fontes.md`; a avaliação dos temas candidatos e as decisões implementadas estão em `referencias/resultado_teste_temas.md`. A proposta para exclusão automática de franquias, com estimativa de custo e critérios para evitar falsos positivos, está em `referencias/estrategia_exclusao_franquias.md`.
 
 ## Ajustes manuais
 
