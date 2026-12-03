@@ -39,6 +39,84 @@ def test_secondary_romance_is_excluded():
     assert "romance_nao_e_genero_principal" in result["motivos_exclusao"]
 
 
+def test_female_idols_tag_is_a_global_exclusion():
+    result = app.avaliar_anime(make_anime(tags=["Idols (Female)"]), CFG)
+    assert result["classificacao"] == "Excluido"
+    assert any("idols (female)" in reason.lower() for reason in result["motivos_exclusao"])
+
+
+def test_selective_exclusion_reclassifies_matching_nonexcluded_titles_only():
+    selected = make_anime(tags=["Idols (Female)"])
+    selected["classificacao"] = "Principal"
+    already_excluded = make_anime(tags=["Idols (Female)"])
+    already_excluded["classificacao"] = "Excluido"
+    unrelated = make_anime(tags=["Magic"])
+    unrelated["classificacao"] = "Principal"
+
+    assert app.deve_reclassificar_anime(selected, "exclusoes", ["Idols (Female)"])
+    assert not app.deve_reclassificar_anime(already_excluded, "exclusoes", ["Idols (Female)"])
+    assert not app.deve_reclassificar_anime(unrelated, "exclusoes", ["Idols (Female)"])
+
+
+def test_approval_mode_skips_gender_and_language_review_queues():
+    eligible_oos = {
+        "classificacao": "Fora_do_escopo",
+        "genero_personagem": "Homem",
+        "idioma_original": "ja",
+    }
+    gender_review = {
+        "classificacao": "Principal",
+        "genero_personagem": "Revisar_genero",
+        "idioma_original": "ja",
+    }
+    language_review = {
+        "classificacao": "Fora_do_escopo",
+        "genero_personagem": "Mulher",
+        "idioma_original": "unknown",
+    }
+    approved = {
+        "classificacao": "Principal",
+        "genero_personagem": "Homem",
+        "idioma_original": "ja",
+    }
+    excluded = {
+        "classificacao": "Excluido",
+        "genero_personagem": "Homem",
+        "idioma_original": "ja",
+    }
+
+    assert app.deve_reclassificar_anime(eligible_oos, "aprovacao")
+    assert not app.deve_reclassificar_anime(gender_review, "aprovacao")
+    assert not app.deve_reclassificar_anime(language_review, "aprovacao")
+    assert not app.deve_reclassificar_anime(approved, "aprovacao")
+    assert not app.deve_reclassificar_anime(excluded, "aprovacao")
+
+
+def test_gender_mode_selects_gender_review_and_explicit_ids():
+    review = {"mal_id": 12, "genero_personagem": "Revisar_genero"}
+    confirmed = {"mal_id": 13, "genero_personagem": "Homem"}
+    assert app.deve_reclassificar_anime(review, "genero")
+    assert not app.deve_reclassificar_anime(confirmed, "genero")
+    assert app.deve_reclassificar_anime(confirmed, "genero", mal_ids={13})
+
+
+def test_language_mode_selects_unknown_language_and_explicit_ids():
+    unknown = {"mal_id": 22, "idioma_original": "unknown"}
+    known = {"mal_id": 23, "idioma_original": "ja"}
+    assert app.deve_reclassificar_anime(unknown, "idioma")
+    assert not app.deve_reclassificar_anime(known, "idioma")
+    assert app.deve_reclassificar_anime(known, "idioma", mal_ids={23})
+
+
+def test_complete_mode_selects_every_record():
+    for item in [
+        {"classificacao": "Excluido"},
+        {"classificacao": "Fora_do_escopo"},
+        {"classificacao": "Principal", "genero_personagem": "Revisar_genero"},
+    ]:
+        assert app.deve_reclassificar_anime(item, "completa")
+
+
 def test_revenge_tag_excludes_otherwise_eligible_anime():
     for tag in ["Revenge", "Vingança", "Vinganca"]:
         result = app.avaliar_anime(make_anime(tags=[tag]), CFG)
