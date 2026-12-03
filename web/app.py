@@ -74,6 +74,35 @@ def year_of(anime: dict[str, Any]) -> int | None:
     return int(match.group(0)) if match else None
 
 
+TIPO_ORDEM = {
+    "tv": 0,
+    "ona": 1,
+    "ova": 2,
+    "special": 3,
+    "movie": 4,
+}
+
+
+def prioridade_tipo(anime: dict[str, Any]) -> int:
+    """Ordem visual: TV, ONA, OVA, Especial, Movie; desconhecidos por último."""
+    tipo = str(anime.get("tipo") or "").strip().casefold()
+    tipo = {
+        "especial": "special",
+        "tv special": "special",
+        "film": "movie",
+    }.get(tipo, tipo)
+    return TIPO_ORDEM.get(tipo, len(TIPO_ORDEM))
+
+
+def chave_ordenacao_anime(anime: dict[str, Any]) -> tuple[int, int, str]:
+    """Ordena primeiro pelo tipo; dentro do tipo, ano mais recente e título."""
+    return (
+        prioridade_tipo(anime),
+        -(year_of(anime) or 0),
+        core.normalizar(anime.get("titulo_romanizado") or ""),
+    )
+
+
 def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
     folders = cfg.get("pastas", {}).get(
         "subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"]
@@ -135,12 +164,7 @@ def build_page_rows(
 
     for page_id, rows in pages.items():
         pages[page_id] = core.filtrar_removidos_pagina(rows, page_id, removed)
-        pages[page_id].sort(
-            key=lambda row: (
-                -(year_of(row) or 0),
-                core.normalizar(row.get("titulo_romanizado") or ""),
-            )
-        )
+        pages[page_id].sort(key=chave_ordenacao_anime)
     return pages, definitions
 
 
