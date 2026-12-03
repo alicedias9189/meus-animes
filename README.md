@@ -51,6 +51,43 @@ Ao final, o comando informa o tempo total gasto na classificação, incluindo a 
 
 A planilha ODS de personagens já inclui os favoritos informados. Rimuru está marcado como Homem por exceção; Shiraori, Mitsuha e Ellen estão em Mulher.
 
+
+
+### Regras personalizadas pelo terminal
+
+Você pode criar regras adicionais sem editar `config/taxonomia.json`. Elas ficam em `config/regras_personalizadas.json` e continuam valendo nas próximas classificações.
+
+Exemplos:
+
+```bash
+# Listar regras
+python scripts/meus_animes.py regra listar
+
+# Excluir qualquer obra cuja tag AniList contenha o termo
+python scripts/meus_animes.py regra adicionar \\
+  --nome "Excluir idols femininos" \\
+  --campo tags_anilist.nome --operador contem --valor "Idols (Female)" \\
+  --acao excluir
+
+# Aprovar em Principal quando o gênero MAL for Comedy
+python scripts/meus_animes.py regra adicionar \\
+  --nome "Aprovar comédia" --campo generos_mal \\
+  --operador contem --valor "Comedy" --acao aprovar --destino Principal
+
+# Direcionar para Romance quando uma condição corresponder
+python scripts/meus_animes.py regra adicionar \\
+  --nome "Pasta romance por tag" --campo tags_anilist.nome \\
+  --operador contem --valor "Romance" --acao adicionar_pasta --destino Romance
+
+# Remover uma regra pelo ID
+python scripts/meus_animes.py regra remover --id 1
+
+# Reaplicar todas as regras personalizadas ao catálogo
+python scripts/meus_animes.py classificar --modo regras
+```
+
+Campos podem ser simples (`idioma_original`, `pais_origem`, `tipo`, `episodios`, `titulo_romanizado`) ou aninhados (`tags_anilist.nome`). Use `categorias` para pesquisar em todas as etiquetas reunidas. Operadores: `contem`, `igual`, `diferente`, `maior`, `menor`, `existe`, `nao_existe` e `regex`. Ações: `excluir`, `aprovar`, `adicionar_pasta` e `marcar_contextual`. A exclusão sempre prevalece sobre aprovação; `aprovar` só acrescenta a pasta quando a classificação-base ainda não aprovou outra. `adicionar_pasta` permite acrescentar uma pasta extra. Após cadastrar ou remover regras, execute `classificar --modo regras` para reavaliar o catálogo inteiro e também desfazer os efeitos de regras removidas. Esse modo reavalia os registros, mas só regenera as planilhas cuja composição mudou.
+
 ## Aplicação web
 
 O catálogo também pode ser navegado em uma interface web local, sem abrir as planilhas. As páginas Homem/Principal, Homem/Romance, Homem/Vampiro, Homem/Lobisomem, Homem/Demonio e suas equivalentes em Mulher substituem a navegação por pastas na interface. Há também páginas para Revisar gênero, Revisar idioma, Fora do escopo e Excluídos.
