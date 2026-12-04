@@ -606,7 +606,7 @@ def find_tmdb_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
                 f"{TMDB_API}/search/{media_type}",
                 params={
                     "query": title,
-                    "language": "pt-BR",
+                    "language": "en-US",
                     **({"first_air_date_year": year} if year and media_type == "tv" else {}),
                     **({"year": year} if year and media_type == "movie" else {}),
                     "include_adult": "false",
