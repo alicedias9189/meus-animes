@@ -28,6 +28,7 @@ REMOVED_PAGES_PATH = ROOT / "dados" / "removidos_paginas.json"
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
 EUREKA_API = "https://eurekanimes.com.br/api"
+DATAANDAPIS_API = "https://anime.dataandapis.com/v1/anime"
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024
@@ -515,7 +516,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     slug = detail.get("slug") or chosen.get("slug")
     from datetime import datetime
     return {
-        "texto_pt": synopsis,
+        "texto": synopsis,
         "fonte": "Eureka Animes",
         "fonte_url": f"https://eurekanimes.com.br/anime/{slug}" if slug else "https://eurekanimes.com.br/",
         "titulo_fonte": detail.get("title_pt") or detail.get("title") or search_title,
@@ -574,11 +575,94 @@ def find_jikan_synopsis(mal_id: int) -> dict[str, Any] | None:
     }
 
 
+def find_dataandapis_synopsis(anime: dict[str, Any], mal_id: int) -> dict[str, Any] | None:
+    """Fonte opcional: catálogo Data & APIs; exige correspondência exata pelo MAL ID."""
+    api_key = os.environ.get("DATAANDAPIS_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    headers = {"X-Api-Key": api_key}
+    titles = [anime.get("titulo_romanizado"), anime.get("titulo_ingles")]
+    for title in dict.fromkeys(str(value).strip() for value in titles if str(value or "").strip()):
+        try:
+            response = requests.get(
+                DATAANDAPIS_API,
+                params={"q": title, "lang": "pt", "page": 1, "pageSize": 50},
+                headers=headers,
+                timeout=20,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+
+        match = None
+        for item in items if isinstance(items, list) else []:
+            ids = item.get("ids") if isinstance(item, dict) else {}
+            if not isinstance(ids, dict):
+                continue
+            try:
+                if int(ids.get("myanimelist") or 0) == int(mal_id):
+                    match = item
+                    break
+            except (TypeError, ValueError):
+                continue
+        if not match or not match.get("animeId"):
+            continue
+
+        try:
+            detail_response = requests.get(
+                f"{DATAANDAPIS_API}/{int(match['animeId'])}",
+                params={"lang": "pt"},
+                headers=headers,
+                timeout=20,
+            )
+            detail_response.raise_for_status()
+            detail = detail_response.json()
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+
+        synopsis = str(detail.get("description") or "").strip()
+        locale = str(detail.get("locale") or "").casefold().replace("-", "_")
+        translated = detail.get("descriptionTranslated") is True or locale.startswith("pt")
+        if not synopsis or not translated or not is_portuguese_synopsis(synopsis):
+            continue
+
+        from datetime import datetime
+        return {
+            "texto": synopsis,
+            "fonte": "Data & APIs (tradução automática)",
+            "fonte_url": f"https://dataandapis.com/pt/apis/anime",
+            "titulo_fonte": detail.get("name") or title,
+            "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+    return None
+
+
+def find_english_synopsis(mal_id: int) -> dict[str, Any] | None:
+    """Último recurso: mantém a sinopse original em inglês, sem traduzi-la."""
+    detail = jikan_get(f"anime/{mal_id}/full") or {}
+    synopsis = str(detail.get("synopsis") or "").strip()
+    if len(synopsis) < 35 or is_portuguese_synopsis(synopsis):
+        return None
+    from datetime import datetime
+    return {
+        "texto": synopsis,
+        "fonte": "MyAnimeList (Jikan)",
+        "fonte_url": f"https://myanimelist.net/anime/{mal_id}",
+        "titulo_fonte": detail.get("title") or "",
+        "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "idioma": "en",
+    }
+
+
 def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> dict[str, Any] | None:
-    """Tenta fontes em sequência e descarta qualquer resultado identificado como inglês."""
+    """Prioriza sinopses em português; se não houver, mantém o original em inglês."""
     source_anime = anime_for_mal_id(source_mal_id, anime) if source_mal_id != int(anime.get("mal_id") or 0) else anime
     attempts = (
         lambda: find_eureka_synopsis(source_anime),
+        lambda: find_dataandapis_synopsis(source_anime, source_mal_id),
         lambda: find_anilist_synopsis(source_mal_id),
         lambda: find_jikan_synopsis(source_mal_id),
     )
@@ -587,11 +671,11 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
             result = attempt()
         except (requests.RequestException, ValueError, TypeError):
             result = None
-        if result and is_portuguese_synopsis(result.get("texto_pt")):
+        if result and is_portuguese_synopsis(result.get("texto")):
             result["mal_id_sinopse"] = source_mal_id
             result["titulo_sinopse"] = source_anime.get("titulo_romanizado") or ""
             return result
-    return None
+    return find_english_synopsis(source_mal_id)
 
 
 @app.get("/api/animes/<int:mal_id>/sinopse")
@@ -610,20 +694,24 @@ def api_synopsis(mal_id: int):
     cached = cache.get(str(mal_id))
     if (
         isinstance(cached, dict)
-        and is_portuguese_synopsis(cached.get("texto_pt"))
+        and str(cached.get("idioma") or "pt-BR") in {"pt-BR", "en"}
+        and bool(cached.get("texto") or cached.get("texto_pt"))
         and int(cached.get("mal_id_sinopse") or cached.get("mal_id") or 0) == first_season_id
     ):
+        # Compatibilidade com o cache antigo, que usava o campo texto_pt.
+        if "texto" not in cached and cached.get("texto_pt"):
+            cached["texto"] = cached["texto_pt"]
         return jsonify({**cached, "cached": True})
 
     result = find_synopsis_with_fallback(anime, first_season_id)
     if not result:
         return jsonify({
-            "error": "Não encontrei uma sinopse em português nas fontes consultadas. Textos em inglês foram descartados."
+            "error": "Não encontrei uma sinopse nas fontes consultadas."
         }), 404
 
     result.update({
         "mal_id": mal_id,
-        "idioma": "pt-BR",
+        "idioma": result.get("idioma") or "pt-BR",
         "franquia_primeira_temporada": first_season_id != mal_id,
     })
     cache[str(mal_id)] = result
