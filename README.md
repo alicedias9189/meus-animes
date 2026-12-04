@@ -111,7 +111,7 @@ Para habilitar a fonte opcional Data & APIs, crie uma chave gratuita em https://
     export DATAANDAPIS_API_KEY="SUA_CHAVE"
     python web/app.py
 
-A página da API informa 500 tokens gratuitos por mês e custo de 2 tokens por chamada (aproximadamente 250 chamadas/mês no plano gratuito). As sinopses em português dessa fonte são traduzidas automaticamente, portanto o app a identifica como tal. Sem a chave, as outras fontes continuam funcionando normalmente.
+A página da API informa 500 tokens gratuitos por mês e custo de 2 tokens por chamada. Uma consulta bem-sucedida do app normalmente usa duas chamadas (busca + detalhe), ou cerca de 4 tokens por sinopse; o plano gratuito comporta aproximadamente 125 sinopses consultadas com sucesso, sem contar tentativas sem correspondência. As sinopses em português dessa fonte são traduzidas automaticamente, portanto o app a identifica como tal. Sem a chave, as outras fontes continuam funcionando normalmente.
 
 ### Remover um anime de uma página
 
