@@ -635,7 +635,7 @@ def find_tmdb_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
 
             date_field = "first_air_date" if media_type == "tv" else "release_date"
             date_text = str(item.get(date_field) or "")
-            result_year = int(date_text[:4]) if re.match(r"^\\d{4}", date_text) else None
+            result_year = int(date_text[:4]) if re.match(r"^\d{4}", date_text) else None
             if year and result_year != year:
                 continue
             candidates[int(item["id"])] = item
