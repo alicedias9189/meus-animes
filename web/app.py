@@ -777,7 +777,8 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
             result = attempt()
         except (requests.RequestException, ValueError, TypeError):
             result = None
-        if result and is_portuguese_synopsis(result.get("texto")):
+        if result and is_portuguese_synopsis(result.get("texto") or result.get("texto_pt")):
+            result["texto"] = result.get("texto") or result.get("texto_pt")
             result["mal_id_sinopse"] = source_mal_id
             result["titulo_sinopse"] = source_anime.get("titulo_romanizado") or ""
             return result
