@@ -767,8 +767,8 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
     source_anime = anime_for_mal_id(source_mal_id, anime) if source_mal_id != int(anime.get("mal_id") or 0) else anime
     attempts = (
         lambda: find_eureka_synopsis(source_anime),
-        lambda: find_dataandapis_synopsis(source_anime, source_mal_id),
         lambda: find_tmdb_synopsis(source_anime),
+        lambda: find_dataandapis_synopsis(source_anime, source_mal_id),
         lambda: find_anilist_synopsis(source_mal_id),
         lambda: find_jikan_synopsis(source_mal_id),
     )
