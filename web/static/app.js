@@ -189,13 +189,15 @@
       synopsisToggle.setAttribute("aria-expanded", opening ? "true" : "false");
       if (!opening || synopsisPanel.dataset.loaded === "true" || synopsisPanel.dataset.loading === "true") return;
       synopsisPanel.dataset.loading = "true";
-      synopsisPanel.replaceChildren(element("p", "synopsis-loading", "Buscando sinopse em português…"));
+      synopsisPanel.replaceChildren(element("p", "synopsis-loading", "Buscando sinopse…"));
       synopsisToggle.disabled = true;
       try {
         const data = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse");
         synopsisPanel.replaceChildren();
-        synopsisPanel.appendChild(element("p", "synopsis-text", data.texto_pt));
-        const source = element("a", "synopsis-source", "Fonte: " + (data.fonte || "Eureka Animes"));
+        const languageLabel = data.idioma === "en" ? "Sinopse em inglês" : "Sinopse em português";
+        synopsisPanel.appendChild(element("p", "synopsis-language", languageLabel));
+        synopsisPanel.appendChild(element("p", "synopsis-text", data.texto || data.texto_pt || ""));
+        const source = element("a", "synopsis-source", "Fonte: " + (data.fonte || "Fonte não informada"));
         source.href = data.fonte_url || "https://eurekanimes.com.br/";
         source.target = "_blank";
         source.rel = "noopener noreferrer";
