@@ -29,6 +29,7 @@ CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
 EUREKA_API = "https://eurekanimes.com.br/api"
 DATAANDAPIS_API = "https://anime.dataandapis.com/v1/anime"
+TMDB_API = "https://api.themoviedb.org/3"
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024
@@ -575,6 +576,110 @@ def find_jikan_synopsis(mal_id: int) -> dict[str, Any] | None:
     }
 
 
+def find_tmdb_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
+    """Busca sinopse pt-BR no TMDB com correspondência exata de título e ano."""
+    token = os.environ.get("TMDB_API_TOKEN", "").strip()
+    if not token:
+        return None
+
+    anime_type = str(anime.get("tipo") or "").casefold()
+    media_type = "movie" if anime_type in {"movie", "film", "filme"} else "tv"
+    year = year_of(anime)
+    titles = [
+        anime.get("titulo_romanizado"),
+        anime.get("titulo_ingles"),
+    ]
+    titles = list(dict.fromkeys(
+        str(value).strip() for value in titles if str(value or "").strip()
+    ))
+    if not titles:
+        return None
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "accept": "application/json",
+    }
+    candidates: dict[int, dict[str, Any]] = {}
+    for title in titles:
+        try:
+            response = requests.get(
+                f"{TMDB_API}/search/{media_type}",
+                params={
+                    "query": title,
+                    "language": "pt-BR",
+                    **({"first_air_date_year": year} if year and media_type == "tv" else {}),
+                    **({"year": year} if year and media_type == "movie" else {}),
+                    "include_adult": "false",
+                },
+                headers=headers,
+                timeout=20,
+            )
+            response.raise_for_status()
+            results = response.json().get("results", [])
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            continue
+
+        for item in results if isinstance(results, list) else []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            name_fields = (
+                [item.get("name"), item.get("original_name")]
+                if media_type == "tv"
+                else [item.get("title"), item.get("original_title")]
+            )
+            normalized_names = {
+                normalize_title(value) for value in name_fields if value
+            }
+            if not normalized_names.intersection(normalize_title(t) for t in titles):
+                continue
+
+            date_field = "first_air_date" if media_type == "tv" else "release_date"
+            date_text = str(item.get(date_field) or "")
+            result_year = int(date_text[:4]) if re.match(r"^\\d{4}", date_text) else None
+            if year and result_year != year:
+                continue
+            candidates[int(item["id"])] = item
+
+    # Mais de um registro exato no mesmo ano é ambíguo: não arrisca associação.
+    if len(candidates) != 1:
+        return None
+
+    tmdb_id, match = next(iter(candidates.items()))
+    try:
+        translations_response = requests.get(
+            f"{TMDB_API}/{media_type}/{tmdb_id}/translations",
+            headers=headers,
+            timeout=20,
+        )
+        translations_response.raise_for_status()
+        translations = translations_response.json().get("translations", [])
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        return None
+
+    synopsis = ""
+    for translation in translations if isinstance(translations, list) else []:
+        if (
+            str(translation.get("iso_639_1") or "").casefold() == "pt"
+            and str(translation.get("iso_3166_1") or "").upper() == "BR"
+        ):
+            data = translation.get("data") or {}
+            synopsis = str(data.get("overview") or "").strip()
+            if synopsis:
+                break
+
+    if not is_portuguese_synopsis(synopsis):
+        return None
+
+    from datetime import datetime
+    return {
+        "texto": synopsis,
+        "fonte": "TMDB",
+        "fonte_url": f"https://www.themoviedb.org/{media_type}/{tmdb_id}",
+        "titulo_fonte": match.get("name") or match.get("title") or "",
+        "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+
+
 def find_dataandapis_synopsis(anime: dict[str, Any], mal_id: int) -> dict[str, Any] | None:
     """Fonte opcional: catálogo Data & APIs; exige correspondência exata pelo MAL ID."""
     api_key = os.environ.get("DATAANDAPIS_API_KEY", "").strip()
@@ -663,6 +768,7 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
     attempts = (
         lambda: find_eureka_synopsis(source_anime),
         lambda: find_dataandapis_synopsis(source_anime, source_mal_id),
+        lambda: find_tmdb_synopsis(source_anime),
         lambda: find_anilist_synopsis(source_mal_id),
         lambda: find_jikan_synopsis(source_mal_id),
     )
@@ -692,8 +798,17 @@ def api_synopsis(mal_id: int):
     if not isinstance(cache, dict):
         cache = {}
     cached = cache.get(str(mal_id))
+    cache_is_valid = isinstance(cached, dict)
+    if cache_is_valid and cached.get("fonte") == "TMDB":
+        # Os termos do TMDB limitam o cache a no máximo seis meses.
+        from datetime import datetime, timedelta
+        try:
+            obtained = datetime.fromisoformat(str(cached.get("obtido_em") or ""))
+            cache_is_valid = datetime.now(obtained.tzinfo) - obtained < timedelta(days=180)
+        except (ValueError, TypeError):
+            cache_is_valid = False
     if (
-        isinstance(cached, dict)
+        cache_is_valid
         and str(cached.get("idioma") or "pt-BR") in {"pt-BR", "en"}
         and bool(cached.get("texto") or cached.get("texto_pt"))
         and int(cached.get("mal_id_sinopse") or cached.get("mal_id") or 0) == first_season_id
