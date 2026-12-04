@@ -326,14 +326,21 @@ def normalize_type(value: Any) -> str:
 
 
 PORTUGUESE_WORDS = {
-    "a", "as", "o", "os", "um", "uma", "uns", "umas", "de", "do", "da",
-    "dos", "das", "em", "no", "na", "nos", "nas", "por", "para", "com",
-    "sem", "que", "e", "ou", "mas", "se", "ao", "aos", "sua", "seu",
-    "suas", "seus", "ele", "ela", "eles", "elas", "seu", "sua", "seus",
-    "suas", "quando", "onde", "como", "mais", "tambem", "durante", "apos",
-    "entre", "sobre", "pelo", "pela", "pelos", "pelas", "esta", "este",
-    "estao", "foi", "sao", "tem", "tendo", "jovem", "garoto", "garota",
-    "mundo", "historia", "vida", "porem", "enquanto", "porque",
+    "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das", "em",
+    "no", "na", "nos", "nas", "por", "para", "com", "sem", "que", "ou",
+    "mas", "ao", "aos", "sua", "seu", "suas", "seus", "ele", "ela",
+    "eles", "elas", "quando", "onde", "como", "mais", "tambem", "durante",
+    "apos", "entre", "sobre", "pelo", "pela", "pelos", "pelas", "esta",
+    "este", "estao", "foi", "sao", "tem", "tendo", "jovem", "garoto",
+    "garota", "mundo", "historia", "vida", "porem", "enquanto", "porque",
+    "nao", "num", "numa", "nuns", "numas", "seu", "sua", "isso", "essa",
+    "esse", "essas", "esses", "aquele", "aquela", "aqueles", "aquelas",
+    "ser", "sendo", "pode", "podem", "muito", "muitos", "muitas", "todo",
+    "toda", "todos", "todas", "apenas", "algum", "alguma", "alguns",
+    "algumas", "ate", "desde", "entao", "ja", "ainda", "mesmo", "mesma",
+    "propria", "proprio", "conhece", "conhecer", "descobre", "precisa",
+    "decide", "acaba", "passa", "torna", "começa", "comeca", "junto",
+    "juntos", "amigo", "amigos", "familia", "pessoa", "pessoas",
 }
 ENGLISH_WORDS = {
     "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at",
@@ -341,7 +348,10 @@ ENGLISH_WORDS = {
     "were", "be", "been", "being", "his", "her", "their", "its", "he",
     "she", "they", "him", "them", "who", "which", "when", "where",
     "what", "while", "after", "before", "this", "that", "these", "those",
-    "young", "boy", "girl", "world", "story", "life", "season",
+    "young", "boy", "girl", "world", "story", "life", "season", "one",
+    "two", "three", "new", "old", "man", "woman", "people", "has", "have",
+    "had", "will", "would", "can", "could", "may", "might", "their",
+    "there", "then", "than", "into", "out", "up", "down", "from", "they",
 }
 SEQUEL_PLACEHOLDER = re.compile(
     r"^\s*(?:segunda|terceira|quarta|quinta|sexta)\s+temporada\s+de\b"
@@ -352,9 +362,9 @@ SEQUEL_PLACEHOLDER = re.compile(
 
 
 def is_portuguese_synopsis(value: Any) -> bool:
-    """Aceita apenas textos com sinais suficientes de português; não traduz."""
+    """Validação conservadora para evitar que textos em inglês sejam rotulados pt-BR."""
     text = str(value or "").strip()
-    if len(text) < 35 or SEQUEL_PLACEHOLDER.search(text):
+    if len(text) < 45 or SEQUEL_PLACEHOLDER.search(text):
         return False
     raw_words = re.findall(r"[a-záàâãéêíóôõúüç]+", text.casefold())
     words = [
@@ -362,19 +372,36 @@ def is_portuguese_synopsis(value: Any) -> bool:
                 if not unicodedata.combining(char))
         for word in raw_words
     ]
-    if not words:
+    if len(words) < 8:
         return False
-    # Artigos curtos como "a", "as", "o", "os" e "e" também existem
-    # em inglês; não contam como evidência de português.
-    ambiguous = {"a", "as", "o", "os", "e", "se"}
-    portuguese_score = sum(
-        word in PORTUGUESE_WORDS and word not in ambiguous for word in words
-    )
-    english_score = sum(word in ENGLISH_WORDS for word in words)
+
+    # Palavras curtas compartilhadas entre idiomas não contam como evidência.
+    ambiguous = {"a", "as", "o", "os", "e", "se", "no", "na"}
+    portuguese_hits = [
+        word for word in words
+        if word in PORTUGUESE_WORDS and word not in ambiguous
+    ]
+    english_hits = [word for word in words if word in ENGLISH_WORDS]
+    portuguese_score = len(portuguese_hits)
+    english_score = len(english_hits)
+    unique_pt_hits = len(set(portuguese_hits))
     has_pt_specific = bool(re.search(r"[ãõç]", text.casefold()))
-    if has_pt_specific and portuguese_score >= 2 and portuguese_score > english_score:
-        return True
-    return portuguese_score >= 2 and portuguese_score > english_score
+
+    # Exige mais evidência do que dois termos isolados, especialmente em
+    # descrições longas nas quais palavras coincidentes podem aparecer por acaso.
+    minimum_hits = max(3, (len(words) + 24) // 25)
+    enough_portuguese = (
+        unique_pt_hits >= 3
+        and portuguese_score >= minimum_hits
+        and portuguese_score > english_score
+        and portuguese_score / len(words) >= 0.035
+    )
+    return enough_portuguese or (
+        has_pt_specific
+        and unique_pt_hits >= 2
+        and portuguese_score >= 3
+        and portuguese_score > english_score
+    )
 
 
 def jikan_get(path: str) -> dict[str, Any] | None:
@@ -558,6 +585,82 @@ def find_anilist_synopsis(mal_id: int) -> dict[str, Any] | None:
         }
     except (requests.RequestException, ValueError, TypeError):
         return None
+
+
+def find_kitsu_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
+    """Fonte complementar gratuita: Kitsu, com título/ano/tipo validados."""
+    titles = [
+        str(value).strip()
+        for value in (anime.get("titulo_romanizado"), anime.get("titulo_ingles"))
+        if str(value or "").strip()
+    ]
+    if not titles:
+        return None
+
+    anime_type = normalize_type(anime.get("tipo"))
+    type_map = {
+        "tv": {"tv"},
+        "ona": {"ona"},
+        "ova": {"ova"},
+        "movie": {"movie"},
+        "special": {"special"},
+    }
+    expected_types = type_map.get(anime_type)
+    year = year_of(anime)
+    candidates: dict[str, dict[str, Any]] = {}
+
+    for title in dict.fromkeys(titles):
+        try:
+            response = requests.get(
+                "https://kitsu.io/api/edge/anime",
+                params={"filter[text]": title, "page[limit]": 20},
+                headers={"Accept": "application/vnd.api+json"},
+                timeout=20,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            data = payload.get("data", []) if isinstance(payload, dict) else []
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+
+        for item in data if isinstance(data, list) else []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            attributes = item.get("attributes") or {}
+            available = [
+                attributes.get("canonicalTitle"),
+                *(attributes.get("titles") or {}).values(),
+            ]
+            if not {
+                normalize_title(value) for value in available if value
+            }.intersection(normalize_title(value) for value in titles):
+                continue
+
+            subtype = normalize_type(attributes.get("subtype"))
+            if expected_types and subtype not in expected_types:
+                continue
+            start_date = str(attributes.get("startDate") or "")
+            result_year = int(start_date[:4]) if re.match(r"^\d{4}", start_date) else None
+            if year and result_year != year:
+                continue
+            candidates[str(item["id"])] = attributes
+
+    if len(candidates) != 1:
+        return None
+
+    kitsu_id, attributes = next(iter(candidates.items()))
+    synopsis = str(attributes.get("synopsis") or "").strip()
+    if not is_portuguese_synopsis(synopsis):
+        return None
+
+    from datetime import datetime
+    return {
+        "texto": synopsis,
+        "fonte": "Kitsu",
+        "fonte_url": f"https://kitsu.io/anime/{kitsu_id}",
+        "titulo_fonte": attributes.get("canonicalTitle") or "",
+        "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
 
 
 def find_jikan_synopsis(mal_id: int) -> dict[str, Any] | None:
@@ -770,6 +873,7 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
         lambda: find_tmdb_synopsis(source_anime),
         lambda: find_dataandapis_synopsis(source_anime, source_mal_id),
         lambda: find_anilist_synopsis(source_mal_id),
+        lambda: find_kitsu_synopsis(source_anime),
         lambda: find_jikan_synopsis(source_mal_id),
     )
     for attempt in attempts:
@@ -808,10 +912,18 @@ def api_synopsis(mal_id: int):
             cache_is_valid = datetime.now(obtained.tzinfo) - obtained < timedelta(days=180)
         except (ValueError, TypeError):
             cache_is_valid = False
+    cached_text = str((cached or {}).get("texto") or (cached or {}).get("texto_pt") or "").strip()
+    cached_language = str((cached or {}).get("idioma") or "pt-BR")
+    cached_language_valid = (
+        is_portuguese_synopsis(cached_text)
+        if cached_language == "pt-BR"
+        else len(cached_text) >= 35 and not is_portuguese_synopsis(cached_text)
+    )
     if (
         cache_is_valid
-        and str(cached.get("idioma") or "pt-BR") in {"pt-BR", "en"}
-        and bool(cached.get("texto") or cached.get("texto_pt"))
+        and cached_language in {"pt-BR", "en"}
+        and bool(cached_text)
+        and cached_language_valid
         and int(cached.get("mal_id_sinopse") or cached.get("mal_id") or 0) == first_season_id
     ):
         # Compatibilidade com o cache antigo, que usava o campo texto_pt.
