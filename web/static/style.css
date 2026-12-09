@@ -90,6 +90,7 @@ button { cursor: pointer; }
   font-weight: 700;
   padding: 0 12px 7px;
 }
+.nav-item.nav-subitem { padding-left: 24px; font-size: 12px; opacity: .92; }
 .nav-item {
   border: 0;
   background: transparent;
