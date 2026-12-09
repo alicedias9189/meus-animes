@@ -25,6 +25,7 @@ import meus_animes as core  # noqa: E402
 
 CATALOG_JSON = ROOT / "dados" / "catalogo_animes.json"
 REMOVED_PAGES_PATH = ROOT / "dados" / "removidos_paginas.json"
+NOT_FOUND_PATH = ROOT / "dados" / "animes_nao_encontrados.json"
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
 EUREKA_API = "https://eurekanimes.com.br/api"
@@ -74,6 +75,17 @@ def load_removed() -> dict[str, list[int]]:
             if str(value).isdigit() and int(value) > 0
         })
     return result
+
+
+def load_not_found() -> list[int]:
+    """IDs dos animes marcados manualmente como sem sinopse encontrada."""
+    raw = read_json(NOT_FOUND_PATH, [])
+    if not isinstance(raw, list):
+        return []
+    return sorted({
+        int(value) for value in raw
+        if str(value).isdigit() and int(value) > 0
+    })
 
 
 def year_of(anime: dict[str, Any]) -> int | None:
@@ -130,6 +142,7 @@ def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
         ("Revisar_idioma", "Revisar idioma", "Revisão"),
         ("Fora_do_escopo", "Fora do escopo", "Outros"),
         ("Excluidos", "Excluídos", "Outros"),
+        ("Nao_encontrados", "Não encontrados", "Outros"),
     ]:
         pages[page_id] = {
             "id": page_id, "name": label, "group": group, "label": label
@@ -150,7 +163,10 @@ def build_page_rows(
     folders = cfg.get("pastas", {}).get(
         "subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"]
     )
+    not_found_ids = set(load_not_found())
     for anime in catalog:
+        if int(anime.get("mal_id") or 0) in not_found_ids:
+            pages["Nao_encontrados"].append(anime)
         classification = anime.get("classificacao")
         approved = anime.get("pastas_aprovadas") or []
         gender = anime.get("genero_personagem", "Revisar_genero")
@@ -183,6 +199,7 @@ def serialize_anime(anime: dict[str, Any]) -> dict[str, Any]:
     demographics = anime.get("demografia_mal") or []
     return {
         "mal_id": int(anime.get("mal_id") or 0),
+        "in_not_found": int(anime.get("mal_id") or 0) in set(load_not_found()),
         "title": anime.get("titulo_romanizado") or "Título não informado",
         "english_title": anime.get("titulo_ingles") or "",
         "year": year_of(anime),
@@ -887,6 +904,38 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
             result["titulo_sinopse"] = source_anime.get("titulo_romanizado") or ""
             return result
     return find_english_synopsis(source_mal_id)
+
+
+@app.post("/api/nao-encontrados")
+def api_not_found():
+    data = request.get_json(silent=True) or {}
+    try:
+        mal_id = int(data.get("mal_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "ID de anime inválido."}), 400
+    if mal_id <= 0:
+        return jsonify({"error": "ID de anime inválido."}), 400
+
+    catalog = load_catalog()
+    if not any(int(row.get("mal_id") or 0) == mal_id for row in catalog):
+        return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+
+    action = str(data.get("action") or "add").casefold()
+    if action not in {"add", "remove"}:
+        return jsonify({"error": "Ação inválida."}), 400
+
+    ids = set(load_not_found())
+    if action == "add":
+        ids.add(mal_id)
+    else:
+        ids.discard(mal_id)
+    write_json_atomic(NOT_FOUND_PATH, sorted(ids))
+    return jsonify({
+        "ok": True,
+        "mal_id": mal_id,
+        "in_not_found": mal_id in ids,
+        "count": len(ids),
+    })
 
 
 @app.get("/api/animes/<int:mal_id>/sinopse")
