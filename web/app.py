@@ -192,14 +192,14 @@ def build_page_rows(
     return pages, definitions
 
 
-def serialize_anime(anime: dict[str, Any]) -> dict[str, Any]:
+def serialize_anime(anime: dict[str, Any], not_found_ids: set[int] | None = None) -> dict[str, Any]:
     genres_mal = anime.get("generos_mal") or []
     genres_anilist = anime.get("generos_anilist") or []
     themes = anime.get("temas_mal") or []
     demographics = anime.get("demografia_mal") or []
     return {
         "mal_id": int(anime.get("mal_id") or 0),
-        "in_not_found": int(anime.get("mal_id") or 0) in set(load_not_found()),
+        "in_not_found": int(anime.get("mal_id") or 0) in (not_found_ids if not_found_ids is not None else set(load_not_found())),
         "title": anime.get("titulo_romanizado") or "Título não informado",
         "english_title": anime.get("titulo_ingles") or "",
         "year": year_of(anime),
@@ -287,7 +287,7 @@ def api_animes():
     selected = rows[start:start + page_size]
     return jsonify({
         "page": definitions[page_id],
-        "items": [serialize_anime(row) for row in selected],
+        "items": [serialize_anime(row, set(load_not_found())) for row in selected],
         "total": total,
         "page_number": page_number,
         "page_count": page_count,
