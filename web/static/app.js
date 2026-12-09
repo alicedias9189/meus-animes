@@ -174,7 +174,7 @@
       try {
         const result = await requestJson("/api/nao-encontrados", {
           method: "POST",
-          body: JSON.stringify({ mal_id: anime.mal_id, page_id: state.pageId, action }),
+          body: JSON.stringify({ mal_id: anime.mal_id, page_id: (currentDefinition()?.parent_id || state.pageId), action }),
         });
         anime.in_not_found = result.in_not_found;
         notFound.textContent = anime.in_not_found ? "Na lista ✓" : "Não encontrados";
