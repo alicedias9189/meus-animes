@@ -159,6 +159,44 @@
     if (anime.status) meta.appendChild(element("span", "meta-text", anime.status));
     top.appendChild(meta);
 
+    const notFound = element(
+      "button",
+      "not-found-button" + (anime.in_not_found ? " selected" : ""),
+      anime.in_not_found ? "Na lista ✓" : "Não encontrados"
+    );
+    notFound.type = "button";
+    notFound.title = anime.in_not_found
+      ? "Remover da lista de não encontrados"
+      : "Adicionar à lista de não encontrados";
+    notFound.addEventListener("click", async () => {
+      notFound.disabled = true;
+      const action = anime.in_not_found ? "remove" : "add";
+      try {
+        const result = await requestJson("/api/nao-encontrados", {
+          method: "POST",
+          body: JSON.stringify({ mal_id: anime.mal_id, action }),
+        });
+        anime.in_not_found = result.in_not_found;
+        notFound.textContent = anime.in_not_found ? "Na lista ✓" : "Não encontrados";
+        notFound.classList.toggle("selected", anime.in_not_found);
+        notFound.title = anime.in_not_found
+          ? "Remover da lista de não encontrados"
+          : "Adicionar à lista de não encontrados";
+        showToast(
+          anime.in_not_found
+            ? "Anime adicionado à lista de não encontrados."
+            : "Anime removido da lista de não encontrados."
+        );
+        await loadPageCounts();
+        if (state.pageId === "Nao_encontrados") await loadAnimes();
+      } catch (error) {
+        showToast(error.message, "error");
+      } finally {
+        notFound.disabled = false;
+      }
+    });
+    top.appendChild(notFound);
+
     const remove = element("button", "remove-button");
     remove.type = "button";
     remove.setAttribute("aria-label", "Remover anime desta página");
