@@ -174,7 +174,7 @@
       try {
         const result = await requestJson("/api/nao-encontrados", {
           method: "POST",
-          body: JSON.stringify({ mal_id: anime.mal_id, action }),
+          body: JSON.stringify({ mal_id: anime.mal_id, page_id: state.pageId, action }),
         });
         anime.in_not_found = result.in_not_found;
         notFound.textContent = anime.in_not_found ? "Na lista ✓" : "Não encontrados";
@@ -188,7 +188,7 @@
             : "Anime removido da lista de não encontrados."
         );
         await loadPageCounts();
-        if (state.pageId === "Nao_encontrados") await loadAnimes();
+        if (state.pageId.endsWith("::Nao_encontrados")) await loadAnimes();
       } catch (error) {
         showToast(error.message, "error");
       } finally {
