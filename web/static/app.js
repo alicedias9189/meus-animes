@@ -83,7 +83,7 @@
       const group = element("div", "nav-group");
       group.appendChild(element("div", "nav-group-title", groupName));
       for (const page of pages) {
-        const button = element("button", "nav-item" + (page.id === state.pageId ? " active" : ""));
+        const button = element("button", "nav-item" + (page.parent_id ? " nav-subitem" : "") + (page.id === state.pageId ? " active" : ""));
         button.type = "button";
         button.setAttribute("aria-current", page.id === state.pageId ? "page" : "false");
         button.appendChild(element("span", "nav-item-name", page.name));
