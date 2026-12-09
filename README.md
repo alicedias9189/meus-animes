@@ -90,7 +90,7 @@ Campos podem ser simples (`idioma_original`, `pais_origem`, `tipo`, `episodios`,
 
 ## Aplicação web
 
-O catálogo também pode ser navegado em uma interface web local, sem abrir as planilhas. As páginas Homem/Principal, Homem/Romance, Homem/Vampiro, Homem/Lobisomem, Homem/Demonio e suas equivalentes em Mulher substituem a navegação por pastas na interface. Há também páginas para Revisar gênero, Revisar idioma, Fora do escopo e Excluídos.
+O catálogo também pode ser navegado em uma interface web local, sem abrir as planilhas. As páginas Homem/Principal, Homem/Romance, Homem/Vampiro, Homem/Lobisomem, Homem/Demonio e suas equivalentes em Mulher substituem a navegação por pastas na interface. Há também páginas para Revisar gênero, Revisar idioma, Fora do escopo, Excluídos e Não encontrados. Em cada card, o botão **Não encontrados** registra o anime nessa lista manual, independente do resultado automático da busca de sinopse; o botão muda para **Na lista** e permite desfazer a marcação. A lista é persistida em `dados/animes_nao_encontrados.json` e pode ser consultada pela navegação como uma página própria.
 
 Instale as dependências (Flask será instalado junto):
 
