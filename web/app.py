@@ -285,9 +285,10 @@ def api_animes():
     page_number = min(page_number, page_count)
     start = (page_number - 1) * page_size
     selected = rows[start:start + page_size]
+    not_found_ids = set(load_not_found())
     return jsonify({
         "page": definitions[page_id],
-        "items": [serialize_anime(row, set(load_not_found())) for row in selected],
+        "items": [serialize_anime(row, not_found_ids) for row in selected],
         "total": total,
         "page_number": page_number,
         "page_count": page_count,
