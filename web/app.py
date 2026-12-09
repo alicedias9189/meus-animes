@@ -191,7 +191,7 @@ def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
         missing_id = f"{page_id}::Nao_encontrados"
         pages[missing_id] = {
             "id": missing_id,
-            "name": "Não encontrados",
+            "name": "↳ Não encontrados",
             "group": definition["group"],
             "label": f'{definition["label"]} · Não encontrados',
             "parent_id": page_id,
