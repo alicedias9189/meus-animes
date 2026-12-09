@@ -87,15 +87,33 @@ def load_not_found() -> dict[str, list[int]]:
         legacy_ids = {int(v) for v in raw if str(v).isdigit() and int(v) > 0}
         if legacy_ids:
             catalog = load_catalog()
-            pages, _ = build_page_rows(catalog=catalog, removed={})
-            for page_id, rows in pages.items():
-                if page_id.endswith("::Nao_encontrados"):
+            cfg = read_json(CONFIG_PATH, {})
+            folders = cfg.get("pastas", {}).get(
+                "subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"]
+            )
+            for anime in catalog:
+                mal_id = int(anime.get("mal_id") or 0)
+                if mal_id not in legacy_ids:
                     continue
-                ids = sorted(legacy_ids.intersection(
-                    int(row.get("mal_id") or 0) for row in rows
-                ))
-                if ids:
-                    migrated[page_id] = ids
+                memberships: list[str] = []
+                classification = anime.get("classificacao")
+                approved = anime.get("pastas_aprovadas") or []
+                gender = anime.get("genero_personagem", "Revisar_genero")
+                if classification == "Excluido":
+                    memberships.append("Excluidos")
+                elif not approved:
+                    memberships.append("Fora_do_escopo")
+                elif gender not in {"Homem", "Mulher"}:
+                    memberships.append("Revisar_genero")
+                else:
+                    memberships.extend(
+                        f"{gender}/{folder}" for folder in approved if folder in folders
+                    )
+                if anime.get("idioma_original") == "unknown":
+                    memberships.append("Revisar_idioma")
+                for page_id in memberships:
+                    migrated.setdefault(page_id, []).append(mal_id)
+            migrated = {key: sorted(set(values)) for key, values in migrated.items()}
             write_json_atomic(NOT_FOUND_PATH, migrated)
         return migrated
     if not isinstance(raw, dict):
