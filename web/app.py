@@ -77,15 +77,36 @@ def load_removed() -> dict[str, list[int]]:
     return result
 
 
-def load_not_found() -> list[int]:
-    """IDs dos animes marcados manualmente como sem sinopse encontrada."""
-    raw = read_json(NOT_FOUND_PATH, [])
-    if not isinstance(raw, list):
-        return []
-    return sorted({
-        int(value) for value in raw
-        if str(value).isdigit() and int(value) > 0
-    })
+def load_not_found() -> dict[str, list[int]]:
+    """IDs marcados como sem sinopse, separados por página do catálogo."""
+    raw = read_json(NOT_FOUND_PATH, {})
+    if isinstance(raw, list):
+        # Migra o formato global antigo, preservando a marcação em cada página
+        # onde o anime realmente aparece.
+        migrated: dict[str, list[int]] = {}
+        legacy_ids = {int(v) for v in raw if str(v).isdigit() and int(v) > 0}
+        if legacy_ids:
+            catalog = load_catalog()
+            pages, _ = build_page_rows(catalog=catalog, removed={})
+            for page_id, rows in pages.items():
+                if page_id.endswith("::Nao_encontrados"):
+                    continue
+                ids = sorted(legacy_ids.intersection(
+                    int(row.get("mal_id") or 0) for row in rows
+                ))
+                if ids:
+                    migrated[page_id] = ids
+            write_json_atomic(NOT_FOUND_PATH, migrated)
+        return migrated
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, list[int]] = {}
+    for page_id, values in raw.items():
+        if isinstance(values, list):
+            ids = sorted({int(v) for v in values if str(v).isdigit() and int(v) > 0})
+            if ids:
+                result[str(page_id)] = ids
+    return result
 
 
 def year_of(anime: dict[str, Any]) -> int | None:
@@ -142,10 +163,20 @@ def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
         ("Revisar_idioma", "Revisar idioma", "Revisão"),
         ("Fora_do_escopo", "Fora do escopo", "Outros"),
         ("Excluidos", "Excluídos", "Outros"),
-        ("Nao_encontrados", "Não encontrados", "Outros"),
     ]:
         pages[page_id] = {
             "id": page_id, "name": label, "group": group, "label": label
+        }
+
+    # Cada página/pasta possui sua própria subpágina de não encontrados.
+    for page_id, definition in list(pages.items()):
+        missing_id = f"{page_id}::Nao_encontrados"
+        pages[missing_id] = {
+            "id": missing_id,
+            "name": "Não encontrados",
+            "group": definition["group"],
+            "label": f'{definition["label"]} · Não encontrados',
+            "parent_id": page_id,
         }
     return pages
 
@@ -163,10 +194,7 @@ def build_page_rows(
     folders = cfg.get("pastas", {}).get(
         "subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"]
     )
-    not_found_ids = set(load_not_found())
     for anime in catalog:
-        if int(anime.get("mal_id") or 0) in not_found_ids:
-            pages["Nao_encontrados"].append(anime)
         classification = anime.get("classificacao")
         approved = anime.get("pastas_aprovadas") or []
         gender = anime.get("genero_personagem", "Revisar_genero")
@@ -186,9 +214,25 @@ def build_page_rows(
         if anime.get("idioma_original") == "unknown":
             pages["Revisar_idioma"].append(anime)
 
-    for page_id, rows in pages.items():
-        pages[page_id] = core.filtrar_removidos_pagina(rows, page_id, removed)
+    not_found_by_page = load_not_found()
+    base_page_ids = [
+        page_id for page_id in definitions
+        if not page_id.endswith("::Nao_encontrados")
+    ]
+    for page_id in base_page_ids:
+        pages[page_id] = core.filtrar_removidos_pagina(pages[page_id], page_id, removed)
         pages[page_id].sort(key=chave_ordenacao_anime)
+        missing_page_id = f"{page_id}::Nao_encontrados"
+        marked = set(not_found_by_page.get(page_id, []))
+        pages[missing_page_id] = [
+            row for row in pages[page_id]
+            if int(row.get("mal_id") or 0) in marked
+        ]
+
+    for page_id in definitions:
+        if page_id not in base_page_ids and not page_id.endswith("::Nao_encontrados"):
+            pages[page_id] = core.filtrar_removidos_pagina(pages[page_id], page_id, removed)
+            pages[page_id].sort(key=chave_ordenacao_anime)
     return pages, definitions
 
 
@@ -199,7 +243,7 @@ def serialize_anime(anime: dict[str, Any], not_found_ids: set[int] | None = None
     demographics = anime.get("demografia_mal") or []
     return {
         "mal_id": int(anime.get("mal_id") or 0),
-        "in_not_found": int(anime.get("mal_id") or 0) in (not_found_ids if not_found_ids is not None else set(load_not_found())),
+        "in_not_found": int(anime.get("mal_id") or 0) in (not_found_ids or set()),
         "title": anime.get("titulo_romanizado") or "Título não informado",
         "english_title": anime.get("titulo_ingles") or "",
         "year": year_of(anime),
@@ -285,7 +329,9 @@ def api_animes():
     page_number = min(page_number, page_count)
     start = (page_number - 1) * page_size
     selected = rows[start:start + page_size]
-    not_found_ids = set(load_not_found())
+    not_found_map = load_not_found()
+    parent_id = definitions[page_id].get("parent_id", page_id)
+    not_found_ids = set(not_found_map.get(parent_id, []))
     return jsonify({
         "page": definitions[page_id],
         "items": [serialize_anime(row, not_found_ids) for row in selected],
@@ -921,19 +967,32 @@ def api_not_found():
     if not any(int(row.get("mal_id") or 0) == mal_id for row in catalog):
         return jsonify({"error": "Anime não encontrado no catálogo."}), 404
 
+    page_id = str(data.get("page_id") or "")
     action = str(data.get("action") or "add").casefold()
     if action not in {"add", "remove"}:
         return jsonify({"error": "Ação inválida."}), 400
 
-    ids = set(load_not_found())
+    pages, definitions = build_page_rows()
+    if page_id not in definitions or page_id.endswith("::Nao_encontrados"):
+        return jsonify({"error": "Página inválida."}), 400
+    if not any(int(row.get("mal_id") or 0) == mal_id for row in pages.get(page_id, [])):
+        return jsonify({"error": "Este anime não pertence a esta página."}), 404
+
+    mapping = load_not_found()
+    ids = set(mapping.get(page_id, []))
     if action == "add":
         ids.add(mal_id)
     else:
         ids.discard(mal_id)
-    write_json_atomic(NOT_FOUND_PATH, sorted(ids))
+    if ids:
+        mapping[page_id] = sorted(ids)
+    else:
+        mapping.pop(page_id, None)
+    write_json_atomic(NOT_FOUND_PATH, mapping)
     return jsonify({
         "ok": True,
         "mal_id": mal_id,
+        "page_id": page_id,
         "in_not_found": mal_id in ids,
         "count": len(ids),
     })
