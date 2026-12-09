@@ -256,6 +256,31 @@ kbd {
 }
 .year-pill { color: #a54a2c; background: #fff1eb; }
 .meta-text { color: #98a2af; font-size: var(--card-info-size); padding-left: 2px; }
+.not-found-button {
+  flex: 0 0 auto;
+  min-height: 28px;
+  margin: -2px 0 0 auto;
+  padding: 5px 8px;
+  border: 1px solid #46566b;
+  border-radius: 7px;
+  color: #b7c6d8;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.not-found-button:hover:not(:disabled) {
+  color: #ffd0a8;
+  border-color: #9b6948;
+  background: rgba(190, 112, 65, .12);
+}
+.not-found-button.selected {
+  color: #9ed8bb;
+  border-color: #416c59;
+  background: rgba(65, 136, 98, .12);
+}
+.not-found-button:disabled { opacity: .55; cursor: wait; }
+
 .remove-button {
   flex: 0 0 auto;
   width: 30px;
