@@ -397,7 +397,8 @@ def aplicar_origem_por_etiquetas(anime: dict[str, Any], cfg: dict[str, Any]) -> 
             anime["idioma_original"] = idioma_por_pais(country, cfg)
             anime["tipo_animacao_origem"] = tipo_animacao_por_pais(country, cfg)
             anime["origem_status"] = "pais_inferido_por_etiqueta_explicita"
-            anime["origem_etiqueta_detectada"] = matched            break
+            anime["origem_etiqueta_detectada"] = matched
+            break
     return anime
 
 
