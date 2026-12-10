@@ -35,6 +35,8 @@ Opções: --sem-anilist pula tags e país de origem (não recomendado); --sem-de
 
 ## Classificação e pastas
 
+O histórico dos modos, das regras implementadas e das alterações que afetam a classificação está em [DOCUMENTACAO_CLASSIFICACAO.md](DOCUMENTACAO_CLASSIFICACAO.md). Toda nova regra ou mudança de critério deve ser registrada nesse documento junto com a implementação.
+
     python scripts/meus_animes.py classificar
 
 Modos seletivos para não reavaliar registros sem necessidade:
