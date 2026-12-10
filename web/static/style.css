@@ -221,7 +221,7 @@ kbd {
 }
 .mark-all-seen-button:hover, .seen-button:hover { background: #29394c; border-color: #526a84; }
 .mark-all-seen-button:disabled, .seen-button:disabled { opacity: .55; cursor: wait; }
-.seen-button { white-space: nowrap; }
+.seen-button { white-space: nowrap; padding: 5px 8px; font-size: 10px; font-weight: 700; min-height: 28px; }
 .seen-button.selected { color: #9ed7b1; border-color: #315d43; background: #1d3528; }
 .year-filter {
   display: flex;
@@ -259,8 +259,8 @@ kbd {
 }
 .anime-card:hover { border-color: #d5dfe9; transform: translateY(-1px); }
 .anime-card.removing { opacity: 0; transform: translateX(12px); }
-.card-topline { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.card-topline { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
+.card-meta { display: flex; flex: 1 1 100%; align-items: center; gap: 6px; flex-wrap: wrap; }
 .meta-pill {
   border-radius: 5px;
   color: #66758a;
@@ -274,7 +274,7 @@ kbd {
 .not-found-button {
   flex: 0 0 auto;
   min-height: 28px;
-  margin: -2px 0 0 auto;
+  margin: 0;
   padding: 5px 8px;
   border: 1px solid #46566b;
   border-radius: 7px;
@@ -435,6 +435,7 @@ kbd {
   .breadcrumb { display: none; }
   .content-wrap { padding: 20px 16px 42px; }
   .toolbar { align-items: center; flex-direction: row; gap: 8px; }
+  .mark-all-seen-button { flex: 1 1 100%; }
   .year-filter { justify-content: space-between; }
   .year-filter select { flex: 1; text-align: right; }
 }
