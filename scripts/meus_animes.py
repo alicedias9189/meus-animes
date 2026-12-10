@@ -397,8 +397,7 @@ def aplicar_origem_por_etiquetas(anime: dict[str, Any], cfg: dict[str, Any]) -> 
             anime["idioma_original"] = idioma_por_pais(country, cfg)
             anime["tipo_animacao_origem"] = tipo_animacao_por_pais(country, cfg)
             anime["origem_status"] = "pais_inferido_por_etiqueta_explicita"
-            anime["origem_etiqueta_detectada"] = matched
-            break
+            anime["origem_etiqueta_detectada"] = matched            break
     return anime
 
 
@@ -457,6 +456,7 @@ def normalizar_anime(mal: dict[str, Any], ani: dict[str, Any] | None, season_yea
         "classificacao_etaria": str(mal.get("rating") or "").strip(),
         "genero_personagem": "",
         "personagem_referencia": "",
+        "sinopse_mal_en": str(mal.get("synopsis") or "").strip(),
         "url_mal": f"https://myanimelist.net/anime/{mal_id}" if mal_id else "",
         "url_anilist": f"https://anilist.co/anime/{(ani or {}).get('id')}" if (ani or {}).get("id") else "",
         "motivos_revisao": [],
@@ -797,8 +797,7 @@ def avaliar_regra_gore(anime: dict[str, Any], rules: dict[str, Any]) -> list[str
             relevance_value = None
 
         # Sem rank não é possível confirmar que a relevância está abaixo de 50.
-        # Nesse caso, mantém o bloqueio por precaução.
-        if relevance_value is None:
+        # Nesse caso, mantém o bloqueio por precaução.        if relevance_value is None:
             motivos.append("gore_anilist_relevancia_indisponivel")
         elif relevance_value >= threshold:
             motivos.append(
@@ -900,6 +899,12 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     blocked_matches = tem_termo(categories, blocked)
     blocked_matches = [x for x in blocked_matches if normalizar(x) != "romance"]
     excluded.extend(f"categoria_bloqueada:{x}" for x in blocked_matches)
+
+    # A sinopse original do MAL é analisada em inglês, sem tradução. A busca
+    # usa limites de palavra para não confundir Idol com iDOLM@STER/Devidol.
+    synopsis = str(anime.get("sinopse_mal_en") or "").strip()
+    synopsis_blocked = tem_termo([synopsis], [*blocked, "idol"]) if synopsis else []
+    excluded.extend(f"termo_bloqueado_sinopse:{x}" for x in synopsis_blocked)
     excluded.extend(avaliar_regra_gore(anime, rules))
 
     romance_main = principal_romance(anime, override)
@@ -929,7 +934,7 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
 
     race_folders = []
     for folder, terms in rules.get("racas_isoladas", {}).items():
-        if tem_termo(categories, terms):
+        if tem_termo(categories, terms) or (synopsis and tem_termo([synopsis], terms)):
             race_folders.append(folder)
     for folder in override.get("racas", []) or []:
         if folder in rules.get("racas_isoladas", {}) and folder not in race_folders:
@@ -1197,8 +1202,7 @@ def reconstruir_historico_classificacao(
 def valores_campo_regra(anime, campo):
     # Atalhos de classificação: o campo abrangente inclui todas as fontes.
     aliases = {
-        "categoria": "categorias",
-        "todas_categorias": "categorias",
+        "categoria": "categorias",        "todas_categorias": "categorias",
         "temas": "temas_mal",
         "tema": "temas_mal",
         "demografia": "demografia_mal",
@@ -1399,7 +1403,7 @@ def classificar(
     previous_state = load_json(CLASSIFICACAO_STATE, {})
     previous_members = previous_state.get("pastas", {}) if isinstance(previous_state, dict) else {}
     root = ROOT / "biblioteca"
-    subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio"])
+    subfolders = cfg["pastas"].get("subpastas", ["Principal", "Romance", "Vampiro", "Lobisomem", "Demonio", "Youkai"])
     if not previous_members:
         # Captura a classificação anterior antes de avaliar e sobrescrever os campos.
         previous_members = reconstruir_historico_classificacao(animes, subfolders)
@@ -1408,12 +1412,23 @@ def classificar(
     custom_rules = carregar_regras_personalizadas()
     evaluated = []
     reclassificados_ids: set[int] = set()
+    # Reaproveita o cache completo do MAL; só consulta a API quando o detalhe
+    # ainda não existe no SQLite ou quando a sinopse não está no catálogo.
+    mal_con = abrir_db()
+    mal_api = ApiClient(cfg, os.getenv("TENRAI_SERVER_KEY"))
     for anime in animes:
         mid = int(anime.get("mal_id") or 0)
         if not deve_reclassificar_anime(anime, modo, termos, mal_ids):
             evaluated.append(anime)
             continue
 
+        if not anime.get("sinopse_mal_en") and mid:
+            try:
+                mal_detail = enriquecer_mal(mal_api, mal_con, mid)
+                if mal_detail:
+                    anime["sinopse_mal_en"] = str(mal_detail.get("synopsis") or "").strip()
+            except Exception as exc:
+                print(f"[AVISO] Sinopse MAL indisponível para {mid}: {exc}", file=sys.stderr)
         anime["override"] = {**(overrides.get(str(mid), {}) or {})}
         if mid in external_map:
             anime["categorias_externas"] = external_map[mid]
@@ -1539,6 +1554,7 @@ def classificar(
             exportar_pasta_com_anos(path, rows, key, novos_por_pasta)
 
     formatar_planilhas_pendentes()
+    mal_con.close()
     save_json(CATALOG_JSON, evaluated)
 
     # Atualiza o histórico somente depois de todas as planilhas terem sido
@@ -1597,8 +1613,7 @@ def main() -> None:
     p_classificar.add_argument(
         "--termo",
         action="append",
-        default=[],
-        help="Termo da nova exclusão; pode ser repetido e só funciona com exclusoes.",
+        default=[],        help="Termo da nova exclusão; pode ser repetido e só funciona com exclusoes.",
     )
     p_classificar.add_argument(
         "--mal-id",
