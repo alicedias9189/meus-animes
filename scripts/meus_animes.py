@@ -798,7 +798,8 @@ def avaliar_regra_gore(anime: dict[str, Any], rules: dict[str, Any]) -> list[str
             relevance_value = None
 
         # Sem rank não é possível confirmar que a relevância está abaixo de 50.
-        # Nesse caso, mantém o bloqueio por precaução.        if relevance_value is None:
+        # Nesse caso, mantém o bloqueio por precaução.
+        if relevance_value is None:
             motivos.append("gore_anilist_relevancia_indisponivel")
         elif relevance_value >= threshold:
             motivos.append(
