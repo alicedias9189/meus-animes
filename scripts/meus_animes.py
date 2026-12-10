@@ -894,6 +894,8 @@ def avaliar_anime(anime: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         excluded.append("obra_excluida_por_id_manual")
     elif tem_termo(title_candidates, excluded_titles):
         excluded.append("obra_excluida_por_titulo_manual")
+    if tem_termo(title_candidates, ["idol"]):
+        excluded.append("termo_bloqueado_titulo:idol")
 
     blocked = rules.get("excluir_generos_e_temas", [])
     blocked_matches = tem_termo(categories, blocked)
