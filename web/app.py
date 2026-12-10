@@ -26,6 +26,7 @@ import meus_animes as core  # noqa: E402
 CATALOG_JSON = ROOT / "dados" / "catalogo_animes.json"
 REMOVED_PAGES_PATH = ROOT / "dados" / "removidos_paginas.json"
 NOT_FOUND_PATH = ROOT / "dados" / "animes_nao_encontrados.json"
+SEEN_SYNOPSIS_PATH = ROOT / "dados" / "animes_sinopses_vistas.json"
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
 EUREKA_API = "https://eurekanimes.com.br/api"
@@ -125,6 +126,14 @@ def load_not_found() -> dict[str, list[int]]:
             if ids:
                 result[str(page_id)] = ids
     return result
+
+
+def load_seen_synopses() -> set[int]:
+    """IDs dos animes cuja sinopse o usuário já revisou; estado global por obra."""
+    raw = read_json(SEEN_SYNOPSIS_PATH, [])
+    if not isinstance(raw, list):
+        return set()
+    return {int(value) for value in raw if str(value).isdigit() and int(value) > 0}
 
 
 def year_of(anime: dict[str, Any]) -> int | None:
@@ -254,7 +263,7 @@ def build_page_rows(
     return pages, definitions
 
 
-def serialize_anime(anime: dict[str, Any], not_found_ids: set[int] | None = None) -> dict[str, Any]:
+def serialize_anime(anime: dict[str, Any], not_found_ids: set[int] | None = None, seen_ids: set[int] | None = None) -> dict[str, Any]:
     genres_mal = anime.get("generos_mal") or []
     genres_anilist = anime.get("generos_anilist") or []
     themes = anime.get("temas_mal") or []
@@ -262,6 +271,7 @@ def serialize_anime(anime: dict[str, Any], not_found_ids: set[int] | None = None
     return {
         "mal_id": int(anime.get("mal_id") or 0),
         "in_not_found": int(anime.get("mal_id") or 0) in (not_found_ids or set()),
+        "synopsis_seen": int(anime.get("mal_id") or 0) in (seen_ids or set()),
         "title": anime.get("titulo_romanizado") or "Título não informado",
         "english_title": anime.get("titulo_ingles") or "",
         "year": year_of(anime),
@@ -337,6 +347,9 @@ def api_animes():
             return query in searchable
         rows = [row for row in rows if matches(row)]
 
+    seen_ids = load_seen_synopses()
+    rows.sort(key=lambda row: (int(row.get("mal_id") or 0) in seen_ids, chave_ordenacao_anime(row)))
+
     try:
         page_number = max(1, int(request.args.get("page", "1")))
     except ValueError:
@@ -352,7 +365,7 @@ def api_animes():
     not_found_ids = set(not_found_map.get(parent_id, []))
     return jsonify({
         "page": definitions[page_id],
-        "items": [serialize_anime(row, not_found_ids) for row in selected],
+        "items": [serialize_anime(row, not_found_ids, seen_ids) for row in selected],
         "total": total,
         "page_number": page_number,
         "page_count": page_count,
@@ -1014,6 +1027,61 @@ def api_not_found():
         "in_not_found": mal_id in ids,
         "count": len(ids),
     })
+
+
+@app.post("/api/sinopses-vistas")
+def api_seen_synopses():
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "toggle").casefold()
+    seen_ids = load_seen_synopses()
+
+    if action == "toggle":
+        try:
+            mal_id = int(data.get("mal_id"))
+        except (TypeError, ValueError):
+            return jsonify({"error": "ID de anime inválido."}), 400
+        if mal_id <= 0 or not any(int(row.get("mal_id") or 0) == mal_id for row in load_catalog()):
+            return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+        if mal_id in seen_ids:
+            seen_ids.remove(mal_id)
+        else:
+            seen_ids.add(mal_id)
+        write_json_atomic(SEEN_SYNOPSIS_PATH, sorted(seen_ids))
+        return jsonify({"ok": True, "mal_id": mal_id, "synopsis_seen": mal_id in seen_ids})
+
+    if action == "mark_filtered":
+        page_id = str(data.get("page_id") or "")
+        pages, definitions = build_page_rows()
+        if page_id not in definitions:
+            return jsonify({"error": "Página inválida."}), 400
+        rows = pages[page_id]
+        year_text = str(data.get("year") or "todos")
+        if year_text != "todos":
+            try:
+                selected_year = int(year_text)
+            except ValueError:
+                return jsonify({"error": "Ano inválido."}), 400
+            rows = [row for row in rows if year_of(row) == selected_year]
+        query = str(data.get("q") or "").strip().casefold()
+        if query:
+            def matches(row: dict[str, Any]) -> bool:
+                searchable = " ".join([
+                    str(row.get("titulo_romanizado") or ""),
+                    str(row.get("titulo_ingles") or ""),
+                    " ".join(row.get("generos_mal") or []),
+                    " ".join(row.get("generos_anilist") or []),
+                    " ".join(row.get("temas_mal") or []),
+                    " ".join(row.get("demografia_mal") or []),
+                ]).casefold()
+                return query in searchable
+            rows = [row for row in rows if matches(row)]
+        ids = {int(row.get("mal_id") or 0) for row in rows if int(row.get("mal_id") or 0) > 0}
+        before = len(seen_ids)
+        seen_ids.update(ids)
+        write_json_atomic(SEEN_SYNOPSIS_PATH, sorted(seen_ids))
+        return jsonify({"ok": True, "marked": len(seen_ids) - before, "matched": len(ids), "total_seen": len(seen_ids)})
+
+    return jsonify({"error": "Ação inválida."}), 400
 
 
 @app.get("/api/animes/<int:mal_id>/sinopse")
