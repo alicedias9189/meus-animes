@@ -231,6 +231,11 @@
         "demon king",
         "demonio",
         "demonios"
+      ],
+      "Youkai": [
+        "youkai",
+        "yokai",
+        "mononoke"
       ]
     },
     "categorias_fora_do_escopo": [
@@ -282,7 +287,8 @@
       "Romance",
       "Vampiro",
       "Lobisomem",
-      "Demonio"
+      "Demonio",
+      "Youkai"
     ],
     "pasta_genero_indefinido": "Revisar_genero",
     "pasta_idioma_indefinido": "Revisar_idioma"
