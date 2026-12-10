@@ -197,6 +197,32 @@
     });
     top.appendChild(notFound);
 
+    const seenButton = element(
+      "button",
+      "seen-button" + (anime.synopsis_seen ? " selected" : ""),
+      anime.synopsis_seen ? "Sinopse vista ✓" : "Já vi a sinopse"
+    );
+    seenButton.type = "button";
+    seenButton.title = anime.synopsis_seen
+      ? "Desmarcar como sinopse já vista"
+      : "Marcar como sinopse já vista";
+    seenButton.addEventListener("click", async () => {
+      seenButton.disabled = true;
+      try {
+        const result = await requestJson("/api/sinopses-vistas", {
+          method: "POST",
+          body: JSON.stringify({ action: "toggle", mal_id: anime.mal_id }),
+        });
+        anime.synopsis_seen = result.synopsis_seen;
+        showToast(anime.synopsis_seen ? "Sinopse marcada como vista." : "Marcação removida.");
+        await loadAnimes();
+      } catch (error) {
+        showToast(error.message, "error");
+        seenButton.disabled = false;
+      }
+    });
+    top.appendChild(seenButton);
+
     const remove = element("button", "remove-button");
     remove.type = "button";
     remove.setAttribute("aria-label", "Remover anime desta página");
@@ -396,6 +422,38 @@
     }
   }
 
+  async function markFilteredAsSeen() {
+    const button = $("#mark-all-seen");
+    if (!button || button.disabled) return;
+    const scope = state.year === "todos" ? "todos os anos desta página" : "o ano " + state.year;
+    const accepted = window.confirm(
+      "Marcar como já vistas todas as sinopses das obras de " + scope +
+      (state.query ? " que correspondem à busca atual" : "") +
+      "? A marcação será mantida mesmo ao trocar o filtro de ano."
+    );
+    if (!accepted) return;
+    button.disabled = true;
+    try {
+      const result = await requestJson("/api/sinopses-vistas", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "mark_filtered",
+          page_id: state.pageId,
+          year: state.year,
+          q: state.query,
+        }),
+      });
+      showToast(result.marked
+        ? result.marked + (result.marked === 1 ? " anime marcado como visto." : " animes marcados como vistos.")
+        : "Todas as obras deste filtro já estavam marcadas.");
+      await loadAnimes();
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function loadPageCounts() {
     try {
       const data = await requestJson("/api/pages");
@@ -443,6 +501,8 @@
       list.replaceChildren(element("div", "error-state", error.message));
     }
   }
+
+  $("#mark-all-seen").addEventListener("click", markFilteredAsSeen);
 
   yearFilter.addEventListener("change", () => {
     state.year = yearFilter.value;
