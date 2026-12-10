@@ -1522,6 +1522,18 @@ def classificar(
         key: {int(value) for value in values if str(value).isdigit()}
         for key, values in previous_members.items()
     }
+    # Compara a composição de cada página com a classificação anterior.
+    # Na primeira execução sem histórico, a classificação apenas estabelece
+    # a linha de base e não contabiliza o catálogo inteiro como novidade.
+    has_previous_history = bool(previous_members)
+    adicionados_por_pagina = {
+        key: (current_ids - previous_sets.get(key, set())) if has_previous_history else set()
+        for key, current_ids in current_members.items()
+    }
+    removidos_por_pagina = {
+        key: (previous_sets.get(key, set()) - current_ids) if has_previous_history else set()
+        for key, current_ids in current_members.items()
+    }
     changed_page_keys = {
         key for key, current_ids in current_members.items()
         if current_ids != previous_sets.get(key, set())
@@ -1583,8 +1595,25 @@ def classificar(
     print(f"Obras no catálogo: {len(evaluated)}")
     print(f"Excluídas: {len(excluded)} | Fora do escopo: {len(out_scope)}")
     print(f"Revisar gênero: {len(gender_review)} | Revisar idioma: {len(lang_review)}")
-    for key in sorted(groups):
-        print(f"{key}: {len(groups[key])}")
+    print("Movimentação por página (comparada à classificação anterior):")
+    for key in sorted(folder_rows):
+        total_pagina = len(folder_rows[key][1])
+        adicionados = len(adicionados_por_pagina.get(key, set()))
+        removidos = len(removidos_por_pagina.get(key, set()))
+        print(
+            f"{key}: {total_pagina} "
+            f"(+{adicionados} adicionados, -{removidos} excluídos)"
+        )
+    total_adicionados = sum(len(ids) for ids in adicionados_por_pagina.values())
+    total_removidos = sum(len(ids) for ids in removidos_por_pagina.values())
+    ids_adicionados = set().union(*adicionados_por_pagina.values()) if adicionados_por_pagina else set()
+    ids_removidos = set().union(*removidos_por_pagina.values()) if removidos_por_pagina else set()
+    print(
+        f"Total de movimentações nas páginas: +{total_adicionados} entradas / "
+        f"-{total_removidos} saídas "
+        f"({len(ids_adicionados)} obras distintas adicionadas; "
+        f"{len(ids_removidos)} distintas removidas)"
+    )
     print("Catálogo aprovado Principal: catalogo_animes.ods")
     print("Catálogo completo: dados/catalogo_completo.ods")
     print("Relatório: dados/relatorio_categorias_extras.ods")
