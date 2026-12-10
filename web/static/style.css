@@ -209,6 +209,20 @@ kbd {
   padding: 2px 5px;
   border-radius: 4px;
 }
+.mark-all-seen-button, .seen-button {
+  border: 1px solid #34465b;
+  border-radius: 7px;
+  background: #202c3b;
+  color: #cbd8e7;
+  padding: 8px 11px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, opacity .15s;
+}
+.mark-all-seen-button:hover, .seen-button:hover { background: #29394c; border-color: #526a84; }
+.mark-all-seen-button:disabled, .seen-button:disabled { opacity: .55; cursor: wait; }
+.seen-button { white-space: nowrap; }
+.seen-button.selected { color: #9ed7b1; border-color: #315d43; background: #1d3528; }
 .year-filter {
   display: flex;
   align-items: center;
