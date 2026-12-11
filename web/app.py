@@ -218,6 +218,8 @@ def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
 
     # Cada página/pasta possui sua própria subpágina de não encontrados.
     for page_id, definition in list(pages.items()):
+        if page_id == "Decidir_depois":
+            continue
         missing_id = f"{page_id}::Nao_encontrados"
         pages[missing_id] = {
             "id": missing_id,
@@ -271,7 +273,7 @@ def build_page_rows(
     not_found_by_page = load_not_found()
     base_page_ids = [
         page_id for page_id in definitions
-        if not page_id.endswith("::Nao_encontrados")
+        if page_id != "Decidir_depois" and not page_id.endswith("::Nao_encontrados")
     ]
     for page_id in base_page_ids:
         original_rows = pages[page_id]
