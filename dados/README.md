@@ -33,3 +33,15 @@ Todas as células são alinhadas ao centro horizontal e verticalmente pelo Libre
 - `fora_do_escopo.ods`: obras não barradas, mas sem categoria de interesse.
 - `revisar_genero.ods`, `revisar_idioma.ods`: pendências.
 - `relatorio_categorias_extras.ods`: tags não contempladas na taxonomia.
+
+
+## Arquivos locais de estado do aplicativo web
+
+Estes arquivos são criados automaticamente e não são versionados pelo Git:
+
+- `animes_nao_encontrados.json`: MAL IDs marcados como sem sinopse, separados por página.
+- `animes_sinopses_vistas.json`: MAL IDs cujas sinopses já foram revisadas.
+- `animes_decidir_depois.json`: obras temporariamente movidas para a fila de decisão, com a página de origem.
+- `sinopses_pt.json`: sinopses obtidas no Eureka ou cadastradas manualmente, além do estado da fila automática.
+
+Faça backup desses arquivos para preservar suas escolhas e sinopses ao trocar de computador ou reinstalar o projeto.
