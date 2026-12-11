@@ -615,6 +615,12 @@ def process_synopsis_queue() -> None:
     visited: set[int] = set()
     for page_id in page_ids:
         for anime in pages.get(page_id, []):
+            # Sinopses só são buscadas para obras aprovadas pelo classificador.
+            # Páginas de revisão podem conter obras aprovadas, então o critério
+            # confiável é a classificação e a presença de pastas_aprovadas.
+            approved_folders = anime.get("pastas_aprovadas")
+            if anime.get("classificacao") == "Excluido" or not isinstance(approved_folders, list) or not approved_folders:
+                continue
             mal_id = int(anime.get("mal_id") or 0)
             if mal_id <= 0 or mal_id in visited:
                 continue
