@@ -44,6 +44,10 @@ def setup_web_paths(monkeypatch, tmp_path: Path, catalog: list[dict]):
     catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
     monkeypatch.setattr(web_app, "CATALOG_JSON", catalog_path)
     monkeypatch.setattr(web_app, "REMOVED_PAGES_PATH", removed_path)
+    monkeypatch.setattr(web_app, "NOT_FOUND_PATH", tmp_path / "animes_nao_encontrados.json")
+    monkeypatch.setattr(web_app, "DECIDE_LATER_PATH", tmp_path / "animes_decidir_depois.json")
+    monkeypatch.setattr(web_app, "SEEN_SYNOPSIS_PATH", tmp_path / "animes_sinopses_vistas.json")
+    monkeypatch.setattr(web_app, "SYNOPSIS_CACHE_PATH", tmp_path / "sinopses_pt.json")
     return catalog_path, removed_path
 
 
@@ -151,55 +155,73 @@ def test_web_type_sorting_accepts_portuguese_and_tv_special_aliases():
     ordered = sorted(rows, key=web_app.chave_ordenacao_anime)
     assert [row["titulo_romanizado"] for row in ordered] == ["TV special", "Especial", "Movie"]
 
-def test_synopsis_endpoint_uses_portuguese_source_and_caches_result(monkeypatch, tmp_path):
+def test_synopsis_endpoint_returns_only_saved_eureka_or_manual_text(monkeypatch, tmp_path):
     anime = sample_anime(901, "Sousou no Frieren", year=2023)
     setup_web_paths(monkeypatch, tmp_path, [anime])
     cache_path = tmp_path / "sinopses_pt.json"
-    monkeypatch.setattr(web_app, "SYNOPSIS_CACHE_PATH", cache_path)
-    calls = []
-
-    class FakeResponse:
-        def __init__(self, payload):
-            self.payload = payload
-        def raise_for_status(self):
-            return None
-        def json(self):
-            return self.payload
-
-    def fake_get(url, **kwargs):
-        calls.append(url)
-        if url.endswith("/anime/search"):
-            return FakeResponse({"data": [{"id": 44, "slug": "sousou-no-frieren", "title": "Sousou no Frieren", "year": 2023, "type": "TV"}]})
-        return FakeResponse({"data": {"title": "Sousou no Frieren", "title_pt": "Frieren e a Jornada para o Além", "slug": "sousou-no-frieren", "synopsis": "Uma elfa maga inicia uma nova jornada após o fim da aventura."}})
-
-    monkeypatch.setattr(web_app.requests, "get", fake_get)
+    cache_path.write_text(json.dumps({
+        "901": {
+            "mal_id": 901,
+            "texto": "Uma elfa maga inicia uma nova jornada após o fim da aventura.",
+            "fonte": "Eureka Animes",
+            "idioma": "pt-BR",
+            "status": "encontrada",
+        }
+    }), encoding="utf-8")
     web_app.app.config.update(TESTING=True)
-    client = web_app.app.test_client()
-
-    first = client.get("/api/animes/901/sinopse")
-    second = client.get("/api/animes/901/sinopse")
-
-    assert first.status_code == 200
-    assert first.get_json()["idioma"] == "pt-BR"
-    assert first.get_json()["cached"] is False
-    assert second.get_json()["cached"] is True
-    assert len(calls) == 2
+    response = web_app.app.test_client().get("/api/animes/901/sinopse")
+    assert response.status_code == 200
+    assert response.get_json()["fonte"] == "Eureka Animes"
+    assert response.get_json()["status"] == "encontrada"
 
 
-def test_synopsis_endpoint_does_not_guess_when_title_has_no_exact_match(monkeypatch, tmp_path):
-    anime = sample_anime(902, "Titulo sem correspondencia", year=2020)
+def test_synopsis_endpoint_reports_pending_without_other_source_fallback(monkeypatch, tmp_path):
+    anime = sample_anime(902, "Titulo sem sinopse")
     setup_web_paths(monkeypatch, tmp_path, [anime])
-    monkeypatch.setattr(web_app, "SYNOPSIS_CACHE_PATH", tmp_path / "sinopses_pt.json")
-
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-        def json(self):
-            return {"data": [{"id": 45, "title": "Outro anime", "year": 2020, "type": "TV"}]}
-
-    monkeypatch.setattr(web_app.requests, "get", lambda *args, **kwargs: FakeResponse())
     web_app.app.config.update(TESTING=True)
     response = web_app.app.test_client().get("/api/animes/902/sinopse")
-    assert response.status_code == 404
-    assert not (tmp_path / "sinopses_pt.json").exists()
+    assert response.status_code == 202
+    assert response.get_json()["status"] == "pendente"
 
+
+def test_manual_synopsis_is_saved_and_returned(monkeypatch, tmp_path):
+    anime = sample_anime(903, "Anime com sinopse manual")
+    setup_web_paths(monkeypatch, tmp_path, [anime])
+    web_app.app.config.update(TESTING=True)
+    client = web_app.app.test_client()
+    synopsis = (
+        "Uma jovem aventureira descobre um poder raro e parte em uma jornada "
+        "para proteger seus amigos e conhecer um mundo desconhecido."
+    )
+    saved = client.post("/api/animes/903/sinopse", json={"texto": synopsis})
+    loaded = client.get("/api/animes/903/sinopse")
+    assert saved.status_code == 200
+    assert saved.get_json()["fonte"] == "Sinopse adicionada manualmente"
+    assert loaded.status_code == 200
+    assert loaded.get_json()["texto"] == synopsis
+
+
+def test_decide_later_moves_anime_and_can_restore_it(monkeypatch, tmp_path):
+    anime = sample_anime(904, "Anime para decidir depois")
+    setup_web_paths(monkeypatch, tmp_path, [anime])
+    web_app.app.config.update(TESTING=True)
+    client = web_app.app.test_client()
+    moved = client.post("/api/decidir-depois", json={"page_id": "Homem/Principal", "mal_id": 904, "action": "add"})
+    pages, _ = web_app.build_page_rows()
+    assert moved.status_code == 200
+    assert pages["Homem/Principal"] == []
+    assert [row["mal_id"] for row in pages["Decidir_depois"]] == [904]
+    restored = client.post("/api/decidir-depois", json={"page_id": "Decidir_depois", "mal_id": 904, "action": "remove"})
+    pages, _ = web_app.build_page_rows()
+    assert restored.status_code == 200
+    assert [row["mal_id"] for row in pages["Homem/Principal"]] == [904]
+    assert pages["Decidir_depois"] == []
+
+
+def test_not_found_list_survives_page_removal(monkeypatch, tmp_path):
+    anime = sample_anime(905, "Anime sem sinopse")
+    setup_web_paths(monkeypatch, tmp_path, [anime])
+    web_app.NOT_FOUND_PATH.write_text(json.dumps({"Homem/Principal": [905]}), encoding="utf-8")
+    pages, _ = web_app.build_page_rows([anime], {"Homem/Principal": [905]})
+    assert pages["Homem/Principal"] == []
+    assert [row["mal_id"] for row in pages["Homem/Principal::Nao_encontrados"]] == [905]
