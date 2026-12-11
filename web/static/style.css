@@ -531,3 +531,13 @@ html[data-theme="dark"] .mobile-page-chip.active { color: #ffc0a5; background: #
 .synopsis-source { display: inline-block; margin-top: 10px; color: var(--blue); font-size: 11px; text-decoration: none; }
 .synopsis-source:hover { text-decoration: underline; }
 .synopsis-retry { margin-top: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 11px; cursor: pointer; }
+
+
+/* Ações de decisão e formulário de sinopse manual. */
+.deferred-button { flex: 0 0 auto; min-height: 28px; padding: 5px 8px; border: 1px solid #46566b; border-radius: 7px; color: #c4d3e5; background: transparent; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.deferred-button:hover:not(:disabled) { color: #ffd0a8; border-color: #9b6948; background: rgba(190, 112, 65, .12); }
+.deferred-button:disabled { opacity: .55; cursor: wait; }
+.manual-synopsis-form { display: grid; gap: 9px; margin-top: 10px; }
+.manual-synopsis-label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.manual-synopsis-input { width: 100%; resize: vertical; min-height: 110px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 7px; outline: 0; color: var(--ink); background: var(--paper); font: inherit; font-size: 12px; line-height: 1.55; }
+.manual-synopsis-input:focus { border-color: var(--blue); }
