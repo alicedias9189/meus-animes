@@ -108,9 +108,11 @@ class SynopsisQueueTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
 
         pages = {
-            "Homem/Principal": [{"mal_id": 1, "titulo_romanizado": "Primeiro"}],
-            "Homem/Romance": [{"mal_id": 2, "titulo_romanizado": "Segundo"}],
-            "Mulher/Principal": [{"mal_id": 3, "titulo_romanizado": "Terceiro"}],
+            "Homem/Principal": [{"mal_id": 1, "titulo_romanizado": "Primeiro", "classificacao": "Aprovado", "pastas_aprovadas": ["Principal"]}],
+            "Homem/Romance": [{"mal_id": 2, "titulo_romanizado": "Segundo", "classificacao": "Aprovado", "pastas_aprovadas": ["Romance"]}],
+            "Mulher/Principal": [{"mal_id": 3, "titulo_romanizado": "Terceiro", "classificacao": "Aprovado", "pastas_aprovadas": ["Principal"]}],
+            "Excluidos": [{"mal_id": 4, "titulo_romanizado": "Barrado", "classificacao": "Excluido", "pastas_aprovadas": []}],
+            "Fora_do_escopo": [{"mal_id": 5, "titulo_romanizado": "Sem categoria", "classificacao": "Fora_do_escopo", "pastas_aprovadas": []}],
         }
         definitions = {key: {"id": key} for key in pages}
         build_pages.return_value = (pages, definitions)
@@ -135,6 +137,8 @@ class SynopsisQueueTests(unittest.TestCase):
             ["encontrada", "encontrada", "encontrada"],
         )
         self.assertEqual(sleep.call_count, 3)
+        self.assertNotIn("4", cache)
+        self.assertNotIn("5", cache)
 
 
 if __name__ == "__main__":
