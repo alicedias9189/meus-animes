@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import time
+import threading
 import unicodedata
 
 import requests
@@ -27,6 +28,9 @@ CATALOG_JSON = ROOT / "dados" / "catalogo_animes.json"
 REMOVED_PAGES_PATH = ROOT / "dados" / "removidos_paginas.json"
 NOT_FOUND_PATH = ROOT / "dados" / "animes_nao_encontrados.json"
 SEEN_SYNOPSIS_PATH = ROOT / "dados" / "animes_sinopses_vistas.json"
+DECIDE_LATER_PATH = ROOT / "dados" / "animes_decidir_depois.json"
+SYNOPSIS_WORKER_LOCK = threading.Lock()
+SYNOPSIS_WORKER_STARTED = False
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
 EUREKA_API = "https://eurekanimes.com.br/api"
@@ -128,6 +132,22 @@ def load_not_found() -> dict[str, list[int]]:
     return result
 
 
+def load_deferred() -> dict[int, str]:
+    """Obras temporariamente guardadas para decisão posterior, com página de origem."""
+    raw = read_json(DECIDE_LATER_PATH, {})
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[int, str] = {}
+    for key, value in raw.items():
+        try:
+            mal_id = int(key)
+        except (TypeError, ValueError):
+            continue
+        if mal_id > 0 and isinstance(value, str):
+            result[mal_id] = value
+    return result
+
+
 def load_seen_synopses() -> set[int]:
     """IDs dos animes cuja sinopse o usuário já revisou; estado global por obra."""
     raw = read_json(SEEN_SYNOPSIS_PATH, [])
@@ -190,6 +210,7 @@ def page_definitions(cfg: dict[str, Any]) -> dict[str, dict[str, str]]:
         ("Revisar_idioma", "Revisar idioma", "Revisão"),
         ("Fora_do_escopo", "Fora do escopo", "Outros"),
         ("Excluidos", "Excluídos", "Outros"),
+        ("Decidir_depois", "Decidir depois", "Decisão"),
     ]:
         pages[page_id] = {
             "id": page_id, "name": label, "group": group, "label": label
@@ -241,20 +262,32 @@ def build_page_rows(
         if anime.get("idioma_original") == "unknown":
             pages["Revisar_idioma"].append(anime)
 
+    deferred = load_deferred()
+    deferred_ids = set(deferred)
+    catalog_by_id = {int(row.get("mal_id") or 0): row for row in catalog}
+    pages["Decidir_depois"] = [catalog_by_id[mid] for mid in deferred_ids if mid in catalog_by_id]
+    pages["Decidir_depois"].sort(key=chave_ordenacao_anime)
+
     not_found_by_page = load_not_found()
     base_page_ids = [
         page_id for page_id in definitions
         if not page_id.endswith("::Nao_encontrados")
     ]
     for page_id in base_page_ids:
-        pages[page_id] = core.filtrar_removidos_pagina(pages[page_id], page_id, removed)
-        pages[page_id].sort(key=chave_ordenacao_anime)
-        missing_page_id = f"{page_id}::Nao_encontrados"
+        original_rows = pages[page_id]
         marked = set(not_found_by_page.get(page_id, []))
+        missing_page_id = f"{page_id}::Nao_encontrados"
         pages[missing_page_id] = [
-            row for row in pages[page_id]
+            row for row in original_rows
             if int(row.get("mal_id") or 0) in marked
         ]
+        pages[page_id] = [
+            row for row in original_rows
+            if int(row.get("mal_id") or 0) not in deferred_ids
+        ]
+        pages[page_id] = core.filtrar_removidos_pagina(pages[page_id], page_id, removed)
+        pages[page_id].sort(key=chave_ordenacao_anime)
+        pages[missing_page_id].sort(key=chave_ordenacao_anime)
 
     for page_id in definitions:
         if page_id not in base_page_ids and not page_id.endswith("::Nao_encontrados"):
@@ -594,6 +627,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     wanted_titles = {normalize_title(value) for value in candidates}
     exact = []
     for query_title in candidates:
+        time.sleep(1.2)
         response = requests.get(
             EUREKA_API + "/anime/search",
             params={"q": str(query_title).strip(), "per_page": 25},
@@ -629,6 +663,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     identifier = chosen.get("id") or chosen.get("slug")
     if not identifier:
         return None
+    time.sleep(1.2)
     detail_response = requests.get(f"{EUREKA_API}/anime/{identifier}", timeout=15)
     detail_response.raise_for_status()
     detail_payload = detail_response.json()
@@ -645,6 +680,56 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
         "titulo_fonte": detail.get("title_pt") or detail.get("title") or search_title,
         "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
+
+
+def process_synopsis_queue() -> None:
+    """Busca sinopses do Eureka em sequência e persiste cada obra antes da próxima."""
+    cache = read_json(SYNOPSIS_CACHE_PATH, {})
+    if not isinstance(cache, dict):
+        cache = {}
+    pages, definitions = build_page_rows()
+    page_ids = [key for key in definitions if not key.endswith("::Nao_encontrados") and key != "Decidir_depois"]
+    visited: set[int] = set()
+    for page_id in page_ids:
+        for anime in pages.get(page_id, []):
+            mal_id = int(anime.get("mal_id") or 0)
+            if mal_id <= 0 or mal_id in visited:
+                continue
+            visited.add(mal_id)
+            cached = cache.get(str(mal_id))
+            if isinstance(cached, dict) and (
+                cached.get("status") == "nao_encontrada"
+                or (cached.get("texto") and cached.get("fonte") in {"Eureka Animes", "Sinopse adicionada manualmente"})
+            ):
+                continue
+            cache[str(mal_id)] = {"mal_id": mal_id, "status": "buscando", "fonte": "Eureka Animes"}
+            write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+            try:
+                result = find_eureka_synopsis(anime)
+                if result:
+                    result.update({"mal_id": mal_id, "idioma": "pt-BR", "status": "encontrada"})
+                    cache[str(mal_id)] = result
+                else:
+                    cache[str(mal_id)] = {"mal_id": mal_id, "status": "nao_encontrada", "fonte": "Eureka Animes"}
+                write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+            except (requests.RequestException, ValueError, TypeError) as error:
+                cache[str(mal_id)] = {"mal_id": mal_id, "status": "pendente", "erro": str(error)}
+                write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+            time.sleep(2.0)
+
+
+def start_synopsis_worker() -> None:
+    global SYNOPSIS_WORKER_STARTED
+    with SYNOPSIS_WORKER_LOCK:
+        if SYNOPSIS_WORKER_STARTED:
+            return
+        SYNOPSIS_WORKER_STARTED = True
+    threading.Thread(target=process_synopsis_queue, name="eureka-synopsis-worker", daemon=True).start()
+
+
+@app.before_request
+def ensure_synopsis_worker() -> None:
+    start_synopsis_worker()
 
 
 def find_anilist_synopsis(mal_id: int) -> dict[str, Any] | None:
@@ -984,6 +1069,35 @@ def find_synopsis_with_fallback(anime: dict[str, Any], source_mal_id: int) -> di
     return find_english_synopsis(source_mal_id)
 
 
+@app.post("/api/decidir-depois")
+def api_decidir_depois():
+    data = request.get_json(silent=True) or {}
+    try:
+        mal_id = int(data.get("mal_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "ID de anime inválido."}), 400
+    action = str(data.get("action") or "add").casefold()
+    deferred = load_deferred()
+    if not any(int(row.get("mal_id") or 0) == mal_id for row in load_catalog()):
+        return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+    if action == "add":
+        page_id = str(data.get("page_id") or "")
+        pages, definitions = build_page_rows()
+        if page_id not in definitions or page_id == "Decidir_depois" or page_id.endswith("::Nao_encontrados"):
+            return jsonify({"error": "Página de origem inválida."}), 400
+        if not any(int(row.get("mal_id") or 0) == mal_id for row in pages.get(page_id, [])):
+            return jsonify({"error": "Este anime não pertence à página atual."}), 404
+        deferred[mal_id] = page_id
+    elif action == "remove":
+        if mal_id not in deferred:
+            return jsonify({"error": "Anime não está na lista Decidir depois."}), 404
+        deferred.pop(mal_id, None)
+    else:
+        return jsonify({"error": "Ação inválida."}), 400
+    write_json_atomic(DECIDE_LATER_PATH, {str(key): value for key, value in deferred.items()})
+    return jsonify({"ok": True, "mal_id": mal_id, "deferred": mal_id in deferred})
+
+
 @app.post("/api/nao-encontrados")
 def api_not_found():
     data = request.get_json(silent=True) or {}
@@ -1086,60 +1200,33 @@ def api_seen_synopses():
 
 @app.get("/api/animes/<int:mal_id>/sinopse")
 def api_synopsis(mal_id: int):
-    catalog = load_catalog()
-    anime = next((row for row in catalog if int(row.get("mal_id") or 0) == mal_id), None)
-    if anime is None:
+    if not any(int(row.get("mal_id") or 0) == mal_id for row in load_catalog()):
         return jsonify({"error": "Anime não encontrado no catálogo."}), 404
+    cache = read_json(SYNOPSIS_CACHE_PATH, {})
+    cached = cache.get(str(mal_id), {}) if isinstance(cache, dict) else {}
+    if isinstance(cached, dict) and cached.get("texto") and cached.get("fonte") in {"Eureka Animes", "Sinopse adicionada manualmente"}:
+        return jsonify({**cached, "status": "encontrada"})
+    if isinstance(cached, dict) and cached.get("status") == "nao_encontrada":
+        return jsonify({"status": "nao_encontrada"})
+    return jsonify({"status": "pendente"}), 202
 
-    # Para continuações, procura a primeira obra da cadeia de prequelas.
-    # Se a API de relações falhar, mantém o MAL ID solicitado como alternativa.
-    first_season_id = find_first_season_mal_id(mal_id)
+
+@app.post("/api/animes/<int:mal_id>/sinopse")
+def api_save_manual_synopsis(mal_id: int):
+    data = request.get_json(silent=True) or {}
+    synopsis = str(data.get("texto") or "").strip()
+    if len(synopsis) < 30:
+        return jsonify({"error": "A sinopse precisa ter pelo menos 30 caracteres."}), 400
+    if not any(int(row.get("mal_id") or 0) == mal_id for row in load_catalog()):
+        return jsonify({"error": "Anime não encontrado no catálogo."}), 404
     cache = read_json(SYNOPSIS_CACHE_PATH, {})
     if not isinstance(cache, dict):
         cache = {}
-    cached = cache.get(str(mal_id))
-    cache_is_valid = isinstance(cached, dict)
-    if cache_is_valid and cached.get("fonte") == "TMDB":
-        # Os termos do TMDB limitam o cache a no máximo seis meses.
-        from datetime import datetime, timedelta
-        try:
-            obtained = datetime.fromisoformat(str(cached.get("obtido_em") or ""))
-            cache_is_valid = datetime.now(obtained.tzinfo) - obtained < timedelta(days=180)
-        except (ValueError, TypeError):
-            cache_is_valid = False
-    cached_text = str((cached or {}).get("texto") or (cached or {}).get("texto_pt") or "").strip()
-    cached_language = str((cached or {}).get("idioma") or "pt-BR")
-    cached_language_valid = (
-        is_portuguese_synopsis(cached_text)
-        if cached_language == "pt-BR"
-        else len(cached_text) >= 35 and not is_portuguese_synopsis(cached_text)
-    )
-    if (
-        cache_is_valid
-        and cached_language in {"pt-BR", "en"}
-        and bool(cached_text)
-        and cached_language_valid
-        and int(cached.get("mal_id_sinopse") or cached.get("mal_id") or 0) == first_season_id
-    ):
-        # Compatibilidade com o cache antigo, que usava o campo texto_pt.
-        if "texto" not in cached and cached.get("texto_pt"):
-            cached["texto"] = cached["texto_pt"]
-        return jsonify({**cached, "cached": True})
-
-    result = find_synopsis_with_fallback(anime, first_season_id)
-    if not result:
-        return jsonify({
-            "error": "Não encontrei uma sinopse nas fontes consultadas."
-        }), 404
-
-    result.update({
-        "mal_id": mal_id,
-        "idioma": result.get("idioma") or "pt-BR",
-        "franquia_primeira_temporada": first_season_id != mal_id,
-    })
+    from datetime import datetime
+    result = {"mal_id": mal_id, "texto": synopsis, "fonte": "Sinopse adicionada manualmente", "fonte_url": "", "idioma": "pt-BR", "status": "encontrada", "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds")}
     cache[str(mal_id)] = result
     write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
-    return jsonify({**result, "cached": False})
+    return jsonify(result)
 
 
 @app.get("/api/health")
