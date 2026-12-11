@@ -102,3 +102,22 @@ Copie este modelo e preencha no mesmo commit da implementação:
 ```
 
 Se a mudança alterar apenas apresentação, desempenho ou interface e não modificar a composição das páginas, não precisa entrar no histórico de regras; pode ser registrada no changelog geral do projeto.
+
+
+## Recursos da interface que não alteram a classificação
+
+### Decidir depois
+
+A página especial **Decidir depois** guarda temporariamente obras sobre as quais o usuário ainda não decidiu. O botão no card registra o MAL ID e a página de origem em `dados/animes_decidir_depois.json`, retira a obra das páginas normais e a exibe na fila. **Voltar à página** remove o registro temporário e restaura a obra na página original. Essa decisão não modifica `classificacao` nem `pastas_aprovadas` e não deve ser tratada como regra de classificação.
+
+### Sinopses do aplicativo
+
+- A única fonte automática é o Eureka Animes; a única alternativa é o cadastro manual de uma tradução em português.
+- Um processo em segundo plano percorre as páginas em ordem visual, começando por Homem/Principal, e processa uma obra por vez.
+- A fila aplica pausas entre requisições e grava cada resultado no arquivo `dados/sinopses_pt.json` antes de seguir para a próxima obra.
+- Resultados encontrados e ausências confirmadas são persistidos para não repetir consultas a cada abertura. Falhas temporárias de rede permanecem pendentes para uma tentativa futura ou reinício do servidor.
+- A interface não apresenta sinopses em inglês nem consulta TMDB, Data & APIs, AniList, Kitsu ou Jikan para preencher cards.
+
+### Lista de não encontrados e remoção sem recarga
+
+A lista de não encontrados é persistida por página em `dados/animes_nao_encontrados.json`. Sua exibição é independente da remoção por lixeira e da fila Decidir depois: uma marcação não deve desaparecer apenas porque o card foi retirado da página principal. Remover um card ou movê-lo para Decidir depois atualiza o card e os contadores sem reconstruir toda a lista do navegador.
