@@ -113,7 +113,7 @@ A página especial **Decidir depois** guarda temporariamente obras sobre as quai
 ### Sinopses do aplicativo
 
 - A única fonte automática é o Eureka Animes; a única alternativa é o cadastro manual de uma tradução em português.
-- Um processo em segundo plano percorre as páginas em ordem visual, começando por Homem/Principal, e processa uma obra por vez.
+- Um processo em segundo plano percorre as páginas em ordem visual, começando por Homem/Principal, e processa uma obra por vez. Só entram na fila obras com `pastas_aprovadas` preenchido e cuja `classificacao` não seja `Excluido`; páginas de excluídos e fora do escopo nunca geram consultas. Obras aprovadas que estejam em revisão ou em Decidir depois continuam elegíveis.
 - A fila aplica pausas entre requisições e grava cada resultado no arquivo `dados/sinopses_pt.json` antes de seguir para a próxima obra.
 - Resultados encontrados e ausências confirmadas são persistidos para não repetir consultas a cada abertura. Falhas temporárias de rede permanecem pendentes para uma tentativa futura ou reinício do servidor.
 - A interface não apresenta sinopses em inglês nem consulta TMDB, Data & APIs, AniList, Kitsu ou Jikan para preencher cards.
