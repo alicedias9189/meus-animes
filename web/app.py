@@ -629,7 +629,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     wanted_titles = {normalize_title(value) for value in candidates}
     exact = []
     for query_title in candidates:
-        time.sleep(1.2)
+        time.sleep(2.0)
         response = requests.get(
             EUREKA_API + "/anime/search",
             params={"q": str(query_title).strip(), "per_page": 25},
@@ -665,7 +665,7 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     identifier = chosen.get("id") or chosen.get("slug")
     if not identifier:
         return None
-    time.sleep(1.2)
+    time.sleep(2.0)
     detail_response = requests.get(f"{EUREKA_API}/anime/{identifier}", timeout=15)
     detail_response.raise_for_status()
     detail_payload = detail_response.json()
@@ -717,7 +717,7 @@ def process_synopsis_queue() -> None:
             except (requests.RequestException, ValueError, TypeError) as error:
                 cache[str(mal_id)] = {"mal_id": mal_id, "status": "pendente", "erro": str(error)}
                 write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
-            time.sleep(2.0)
+            time.sleep(3.0)
 
 
 def start_synopsis_worker() -> None:
