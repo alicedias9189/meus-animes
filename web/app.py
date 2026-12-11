@@ -611,7 +611,7 @@ def save_synopsis_cache_entry(mal_id: int, entry: dict[str, Any]) -> None:
 def process_synopsis_queue() -> None:
     """Busca sinopses do Eureka em sequência e persiste cada obra antes da próxima."""
     pages, definitions = build_page_rows()
-    page_ids = [key for key in definitions if not key.endswith("::Nao_encontrados") and key != "Decidir_depois"]
+    page_ids = [key for key in definitions if not key.endswith("::Nao_encontrados")]
     visited: set[int] = set()
     for page_id in page_ids:
         for anime in pages.get(page_id, []):
