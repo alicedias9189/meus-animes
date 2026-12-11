@@ -110,22 +110,6 @@ O botão **Marcar todos como já vistos** marca todas as obras do filtro atual (
 
 A interface permite pesquisar títulos, gêneros e temas pelo campo no cabeçalho, ao lado do caminho da página; filtrar por ano e navegar em páginas de resultados. Os resultados são ordenados por tipo nesta sequência: TV, ONA, OVA, Special/Especial e Movie; dentro de cada tipo, o ano mais recente aparece primeiro. A lista é paginada e não carrega o catálogo inteiro de uma vez. O aplicativo usa permanentemente o tema escuro, sem opção de alternância. A quantidade total de obras aparece ao lado de “Catálogo pessoal” na barra lateral. Cada card tem um botão **Sinopse**. O servidor busca automaticamente, em segundo plano, apenas sinopses em português no Eureka Animes. A fila percorre as páginas de cima para baixo, começando em Homem · Principal, sem consultas simultâneas e com pausas entre as requisições; cada resultado (inclusive ausência confirmada) é salvo em `dados/sinopses_pt.json` antes de avançar. Se o Eureka não encontrar uma sinopse em português, o card oferece um formulário para cadastrar manualmente a tradução. Não há fallback para TMDB, Data & APIs, AniList, Kitsu, Jikan ou texto em inglês: essas são as únicas duas formas de preencher a sinopse. A busca é retomada quando o aplicativo é iniciado novamente e pula resultados já salvos. Consulte as condições de uso do Eureka Animes antes de disponibilizar o app publicamente.
 
-Para habilitar a fonte opcional Data & APIs, crie uma chave gratuita em https://dataandapis.com/pt/apis/anime e configure a variável de ambiente antes de iniciar o servidor:
-
-    export DATAANDAPIS_API_KEY="SUA_CHAVE"
-    python web/app.py
-
-A página da API informa 500 tokens gratuitos por mês e custo de 2 tokens por chamada. Uma consulta bem-sucedida do app normalmente usa duas chamadas (busca + detalhe), ou cerca de 4 tokens por sinopse; o plano gratuito comporta aproximadamente 125 sinopses consultadas com sucesso, sem contar tentativas sem correspondência. As sinopses em português dessa fonte são traduzidas automaticamente, portanto o app a identifica como tal. Sem a chave, as outras fontes continuam funcionando normalmente.
-
-Para habilitar o TMDB, crie uma conta em https://www.themoviedb.org/ e gere um **API Read Access Token** nas configurações de desenvolvedor. Configure-o antes de iniciar o servidor:
-
-    export TMDB_API_TOKEN="SEU_READ_ACCESS_TOKEN"
-    python web/app.py
-
-O token é usado somente no servidor e não deve ser colocado no JavaScript do navegador. A API do TMDB usa o cabeçalho `Authorization: Bearer` e aceita `pt-BR` como idioma. Consulte https://developer.themoviedb.org/docs/languages e https://developer.themoviedb.org/docs/authentication-application.
-
-A atribuição exigida pelo TMDB deve aparecer na seção Sobre/Créditos do aplicativo, acompanhada do aviso: “This product uses the TMDB API but is not endorsed or certified by TMDB.” Se o aplicativo for publicado, inclua também o logotipo oficial do TMDB conforme as diretrizes de marca.
-
 ### Remover um anime de uma página
 
 O botão **Decidir depois** move temporariamente a obra para a página especial `Decidir depois`, registrando o MAL ID e a página de origem em `dados/animes_decidir_depois.json`. Ela deixa de aparecer nas páginas originais enquanto estiver nessa fila; o botão **Voltar à página** devolve a obra à página de origem. Essa escolha não altera a classificação do catálogo. O botão de lixeira remove o resultado somente da página atual. A remoção é registrada em `dados/removidos_paginas.json` usando o MAL ID e o identificador da página. O classificador consulta esse arquivo em toda execução, então o anime não volta à mesma página quando as regras são alteradas ou uma nova classificação é gerada. Se a obra estiver em outra página, continuará aparecendo nela até ser removida também daquela página.
