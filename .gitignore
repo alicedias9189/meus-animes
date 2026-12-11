@@ -38,3 +38,9 @@ biblioteca/**/*.csv
 # Modelo de títulos em português descontinuado
 dados/titulos_portugues.csv
 dados/titulos_portugues.ods
+
+# Estado local do app web: decisões e sinopses cadastradas pelo usuário
+dados/animes_nao_encontrados.json
+dados/animes_sinopses_vistas.json
+dados/animes_decidir_depois.json
+dados/sinopses_pt.json
