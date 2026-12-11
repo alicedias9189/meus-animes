@@ -652,7 +652,8 @@ def start_synopsis_worker() -> None:
 
 @app.before_request
 def ensure_synopsis_worker() -> None:
-    start_synopsis_worker()
+    if not app.config.get("TESTING"):
+        start_synopsis_worker()
 
 
 @app.post("/api/decidir-depois")
