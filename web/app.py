@@ -30,6 +30,7 @@ NOT_FOUND_PATH = ROOT / "dados" / "animes_nao_encontrados.json"
 SEEN_SYNOPSIS_PATH = ROOT / "dados" / "animes_sinopses_vistas.json"
 DECIDE_LATER_PATH = ROOT / "dados" / "animes_decidir_depois.json"
 SYNOPSIS_WORKER_LOCK = threading.Lock()
+SYNOPSIS_CACHE_LOCK = threading.Lock()
 SYNOPSIS_WORKER_STARTED = False
 CONFIG_PATH = ROOT / "config" / "taxonomia.json"
 SYNOPSIS_CACHE_PATH = ROOT / "dados" / "sinopses_pt.json"
@@ -684,11 +685,18 @@ def find_eureka_synopsis(anime: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def save_synopsis_cache_entry(mal_id: int, entry: dict[str, Any]) -> None:
+    """Atualiza uma única obra sem sobrescrever sinopses gravadas por outra requisição."""
+    with SYNOPSIS_CACHE_LOCK:
+        cache = read_json(SYNOPSIS_CACHE_PATH, {})
+        if not isinstance(cache, dict):
+            cache = {}
+        cache[str(mal_id)] = entry
+        write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+
+
 def process_synopsis_queue() -> None:
     """Busca sinopses do Eureka em sequência e persiste cada obra antes da próxima."""
-    cache = read_json(SYNOPSIS_CACHE_PATH, {})
-    if not isinstance(cache, dict):
-        cache = {}
     pages, definitions = build_page_rows()
     page_ids = [key for key in definitions if not key.endswith("::Nao_encontrados") and key != "Decidir_depois"]
     visited: set[int] = set()
@@ -698,25 +706,25 @@ def process_synopsis_queue() -> None:
             if mal_id <= 0 or mal_id in visited:
                 continue
             visited.add(mal_id)
+            cache = read_json(SYNOPSIS_CACHE_PATH, {})
+            if not isinstance(cache, dict):
+                cache = {}
             cached = cache.get(str(mal_id))
             if isinstance(cached, dict) and (
                 cached.get("status") == "nao_encontrada"
                 or (cached.get("texto") and cached.get("fonte") in {"Eureka Animes", "Sinopse adicionada manualmente"})
             ):
                 continue
-            cache[str(mal_id)] = {"mal_id": mal_id, "status": "buscando", "fonte": "Eureka Animes"}
-            write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+            save_synopsis_cache_entry(mal_id, {"mal_id": mal_id, "status": "buscando", "fonte": "Eureka Animes"})
             try:
                 result = find_eureka_synopsis(anime)
                 if result:
                     result.update({"mal_id": mal_id, "idioma": "pt-BR", "status": "encontrada"})
-                    cache[str(mal_id)] = result
+                    save_synopsis_cache_entry(mal_id, result)
                 else:
-                    cache[str(mal_id)] = {"mal_id": mal_id, "status": "nao_encontrada", "fonte": "Eureka Animes"}
-                write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+                    save_synopsis_cache_entry(mal_id, {"mal_id": mal_id, "status": "nao_encontrada", "fonte": "Eureka Animes"})
             except (requests.RequestException, ValueError, TypeError) as error:
-                cache[str(mal_id)] = {"mal_id": mal_id, "status": "pendente", "erro": str(error)}
-                write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+                save_synopsis_cache_entry(mal_id, {"mal_id": mal_id, "status": "pendente", "erro": str(error)})
             time.sleep(3.0)
 
 
@@ -1226,8 +1234,7 @@ def api_save_manual_synopsis(mal_id: int):
         cache = {}
     from datetime import datetime
     result = {"mal_id": mal_id, "texto": synopsis, "fonte": "Sinopse adicionada manualmente", "fonte_url": "", "idioma": "pt-BR", "status": "encontrada", "obtido_em": datetime.now().astimezone().isoformat(timespec="seconds")}
-    cache[str(mal_id)] = result
-    write_json_atomic(SYNOPSIS_CACHE_PATH, cache)
+    save_synopsis_cache_entry(mal_id, result)
     return jsonify(result)
 
 
