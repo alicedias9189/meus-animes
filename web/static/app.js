@@ -8,6 +8,7 @@
     query: "",
     page: 1,
     pageCount: 1,
+    total: 0,
     catalogCount: 0,
     hasCatalog: false,
     loading: false,
@@ -76,7 +77,7 @@
 
   function renderNavigation() {
     navigation.replaceChildren();
-    const groups = ["Homem", "Mulher", "Revisão", "Outros"];
+    const groups = ["Homem", "Mulher", "Revisão", "Outros", "Decisão"];
     for (const groupName of groups) {
       const pages = state.pages.filter((page) => page.group === groupName);
       if (!pages.length) continue;
@@ -150,6 +151,72 @@
     parent.appendChild(group);
   }
 
+  async function loadSynopsisPanel(anime, panel) {
+    panel.dataset.loading = "true";
+    panel.replaceChildren(element("p", "synopsis-loading", "Consultando sinopse…"));
+    try {
+      const data = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse");
+      panel.replaceChildren();
+      if (data.status === "pendente") {
+        panel.appendChild(element("p", "synopsis-loading", "A busca automática no Eureka ainda está na fila ou em andamento."));
+        const check = element("button", "synopsis-retry", "Verificar novamente");
+        check.type = "button";
+        check.addEventListener("click", () => loadSynopsisPanel(anime, panel));
+        panel.appendChild(check);
+      } else if (data.status === "nao_encontrada") {
+        panel.appendChild(element("p", "synopsis-error", "Não foi encontrada uma sinopse em português no Eureka Animes."));
+        const form = element("form", "manual-synopsis-form");
+        const label = element("label", "manual-synopsis-label", "Adicionar sinopse traduzida");
+        const textarea = element("textarea", "manual-synopsis-input");
+        textarea.rows = 5;
+        textarea.required = true;
+        textarea.minLength = 30;
+        textarea.placeholder = "Cole aqui a sinopse em português…";
+        const save = element("button", "synopsis-retry", "Salvar sinopse");
+        save.type = "submit";
+        label.appendChild(textarea);
+        form.append(label, save);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          save.disabled = true;
+          try {
+            const saved = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse", { method: "POST", body: JSON.stringify({ texto: textarea.value }) });
+            renderSynopsisText(saved, panel);
+            panel.dataset.loaded = "true";
+            showToast("Sinopse salva.");
+          } catch (error) { showToast(error.message, "error"); save.disabled = false; }
+        });
+        panel.appendChild(form);
+      } else {
+        renderSynopsisText(data, panel);
+        panel.dataset.loaded = "true";
+      }
+    } catch (error) {
+      panel.replaceChildren(element("p", "synopsis-error", error.message));
+      const retry = element("button", "synopsis-retry", "Verificar novamente");
+      retry.type = "button";
+      retry.addEventListener("click", () => loadSynopsisPanel(anime, panel));
+      panel.appendChild(retry);
+    } finally {
+      panel.dataset.loading = "false";
+    }
+  }
+
+  function renderSynopsisText(data, panel) {
+    panel.replaceChildren();
+    panel.appendChild(element("p", "synopsis-language", "Sinopse em português"));
+    panel.appendChild(element("p", "synopsis-text", data.texto || ""));
+    if (data.fonte_url) {
+      const source = element("a", "synopsis-source", "Fonte: " + (data.fonte || "Eureka Animes"));
+      source.href = data.fonte_url;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      panel.appendChild(source);
+    } else {
+      panel.appendChild(element("span", "synopsis-source", "Fonte: " + (data.fonte || "Cadastro manual")));
+    }
+  }
+
   function makeAnimeCard(anime) {
     const card = element("article", "anime-card");
     const top = element("div", "card-topline");
@@ -196,6 +263,22 @@
       }
     });
     top.appendChild(notFound);
+
+    const deferredButton = element("button", "deferred-button", state.pageId === "Decidir_depois" ? "Voltar à página" : "Decidir depois");
+    deferredButton.type = "button";
+    deferredButton.addEventListener("click", async () => {
+      deferredButton.disabled = true;
+      try {
+        await requestJson("/api/decidir-depois", { method: "POST", body: JSON.stringify({ mal_id: anime.mal_id, page_id: state.pageId, action: state.pageId === "Decidir_depois" ? "remove" : "add" }) });
+        card.classList.add("removing");
+        state.total = Math.max(0, state.total - 1);
+        resultsCount.textContent = state.total.toLocaleString("pt-BR") + (state.total === 1 ? " anime" : " animes");
+        window.setTimeout(() => card.remove(), 180);
+        await loadPageCounts(false);
+        showToast(state.pageId === "Decidir_depois" ? "Anime devolvido à página de origem." : "Anime movido para Decidir depois.");
+      } catch (error) { deferredButton.disabled = false; showToast(error.message, "error"); }
+    });
+    top.appendChild(deferredButton);
 
     const seenButton = element(
       "button",
@@ -252,35 +335,7 @@
       synopsisPanel.hidden = !opening;
       synopsisToggle.setAttribute("aria-expanded", opening ? "true" : "false");
       if (!opening || synopsisPanel.dataset.loaded === "true" || synopsisPanel.dataset.loading === "true") return;
-      synopsisPanel.dataset.loading = "true";
-      synopsisPanel.replaceChildren(element("p", "synopsis-loading", "Buscando sinopse…"));
-      synopsisToggle.disabled = true;
-      try {
-        const data = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse");
-        synopsisPanel.replaceChildren();
-        const languageLabel = data.idioma === "en" ? "Sinopse em inglês" : "Sinopse em português";
-        synopsisPanel.appendChild(element("p", "synopsis-language", languageLabel));
-        synopsisPanel.appendChild(element("p", "synopsis-text", data.texto || data.texto_pt || ""));
-        const source = element("a", "synopsis-source", "Fonte: " + (data.fonte || "Fonte não informada"));
-        source.href = data.fonte_url || "https://eurekanimes.com.br/";
-        source.target = "_blank";
-        source.rel = "noopener noreferrer";
-        synopsisPanel.appendChild(source);
-        synopsisPanel.dataset.loaded = "true";
-      } catch (error) {
-        synopsisPanel.replaceChildren(element("p", "synopsis-error", error.message));
-        const retry = element("button", "synopsis-retry", "Tentar novamente");
-        retry.type = "button";
-        retry.addEventListener("click", () => {
-          synopsisPanel.dataset.loading = "false";
-          synopsisPanel.hidden = true;
-          synopsisToggle.click();
-        });
-        synopsisPanel.appendChild(retry);
-      } finally {
-        synopsisPanel.dataset.loading = "false";
-        synopsisToggle.disabled = false;
-      }
+      await loadSynopsisPanel(anime, synopsisPanel);
     });
     card.append(synopsisToggle, synopsisPanel);
     if ((anime.themes && anime.themes.length) || (anime.demographics && anime.demographics.length)) {
@@ -364,6 +419,7 @@
       const data = await requestJson("/api/animes?" + params.toString());
       state.page = data.page_number;
       state.pageCount = data.page_count;
+      state.total = data.total;
       updateYearOptions(data.years);
       resultsCount.textContent =
         data.total.toLocaleString("pt-BR") + (data.total === 1 ? " anime" : " animes");
@@ -411,11 +467,11 @@
         body: JSON.stringify({ page_id: state.pageId, mal_id: anime.mal_id }),
       });
       card.classList.add("removing");
+      state.total = Math.max(0, state.total - 1);
+      resultsCount.textContent = state.total.toLocaleString("pt-BR") + (state.total === 1 ? " anime" : " animes");
       showToast("Anime removido desta página.");
-      window.setTimeout(async () => {
-        await loadPageCounts();
-        await loadAnimes();
-      }, 180);
+      window.setTimeout(() => card.remove(), 180);
+      await loadPageCounts(false);
     } catch (error) {
       button.disabled = false;
       showToast(error.message, "error");
@@ -454,7 +510,7 @@
     }
   }
 
-  async function loadPageCounts() {
+  async function loadPageCounts(updateCurrentCount = true) {
     try {
       const data = await requestJson("/api/pages");
       state.pages = data.pages;
@@ -464,8 +520,10 @@
       const definition = currentDefinition();
       if (definition) {
         updateHeading(definition);
-        const count = data.pages.find((p) => p.id === state.pageId)?.count ?? 0;
-        resultsCount.textContent = count.toLocaleString("pt-BR") + (count === 1 ? " anime" : " animes");
+        if (updateCurrentCount) {
+          const count = data.pages.find((p) => p.id === state.pageId)?.count ?? 0;
+          resultsCount.textContent = count.toLocaleString("pt-BR") + (count === 1 ? " anime" : " animes");
+        }
       }
     } catch (error) {
       showToast(error.message, "error");
