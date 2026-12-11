@@ -269,11 +269,14 @@
     deferredButton.addEventListener("click", async () => {
       deferredButton.disabled = true;
       try {
-        await requestJson("/api/decidir-depois", { method: "POST", body: JSON.stringify({ mal_id: anime.mal_id, page_id: state.pageId, action: state.pageId === "Decidir_depois" ? "remove" : "add" }) });
+        await requestJson("/api/decidir-depois", { method: "POST", body: JSON.stringify({ mal_id: anime.mal_id, page_id: state.pageId === "Decidir_depois" ? state.pageId : (currentDefinition()?.parent_id || state.pageId), action: state.pageId === "Decidir_depois" ? "remove" : "add" }) });
         card.classList.add("removing");
         state.total = Math.max(0, state.total - 1);
+        state.pageCount = Math.max(1, Math.ceil(state.total / 40));
+        if (state.page > state.pageCount) state.page = state.pageCount;
         resultsCount.textContent = state.total.toLocaleString("pt-BR") + (state.total === 1 ? " anime" : " animes");
-        window.setTimeout(() => card.remove(), 180);
+        renderPagination();
+        window.setTimeout(() => { card.remove(); if (!list.querySelector(".anime-card")) loadAnimes(); }, 180);
         await loadPageCounts(false);
         showToast(state.pageId === "Decidir_depois" ? "Anime devolvido à página de origem." : "Anime movido para Decidir depois.");
       } catch (error) { deferredButton.disabled = false; showToast(error.message, "error"); }
@@ -468,9 +471,12 @@
       });
       card.classList.add("removing");
       state.total = Math.max(0, state.total - 1);
+      state.pageCount = Math.max(1, Math.ceil(state.total / 40));
+      if (state.page > state.pageCount) state.page = state.pageCount;
       resultsCount.textContent = state.total.toLocaleString("pt-BR") + (state.total === 1 ? " anime" : " animes");
+      renderPagination();
       showToast("Anime removido desta página.");
-      window.setTimeout(() => card.remove(), 180);
+      window.setTimeout(() => { card.remove(); if (!list.querySelector(".anime-card")) loadAnimes(); }, 180);
       await loadPageCounts(false);
     } catch (error) {
       button.disabled = false;
