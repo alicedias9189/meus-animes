@@ -271,7 +271,7 @@
         notFound.disabled = false;
       }
     });
-    top.appendChild(notFound);
+    if (state.pageId !== "Decidir_depois") top.appendChild(notFound);
 
     const deferredButton = element("button", "deferred-button", state.pageId === "Decidir_depois" ? "Voltar à página" : "Decidir depois");
     deferredButton.type = "button";
@@ -324,7 +324,7 @@
     remove.title = "Remover desta página";
     remove.appendChild(icon("trash"));
     remove.addEventListener("click", () => removeAnime(anime, card));
-    top.appendChild(remove);
+    if (state.pageId !== "Decidir_depois") top.appendChild(remove);
     card.appendChild(top);
 
     card.appendChild(element("h2", "anime-title", anime.title));
