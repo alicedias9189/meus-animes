@@ -163,30 +163,39 @@
         check.type = "button";
         check.addEventListener("click", () => loadSynopsisPanel(anime, panel));
         panel.appendChild(check);
+        window.setTimeout(() => {
+          if (panel.isConnected && !panel.hidden && panel.dataset.loaded !== "true") loadSynopsisPanel(anime, panel);
+        }, 5000);
       } else if (data.status === "nao_encontrada") {
         panel.appendChild(element("p", "synopsis-error", "Não foi encontrada uma sinopse em português no Eureka Animes."));
-        const form = element("form", "manual-synopsis-form");
-        const label = element("label", "manual-synopsis-label", "Adicionar sinopse traduzida");
-        const textarea = element("textarea", "manual-synopsis-input");
-        textarea.rows = 5;
-        textarea.required = true;
-        textarea.minLength = 30;
-        textarea.placeholder = "Cole aqui a sinopse em português…";
-        const save = element("button", "synopsis-retry", "Salvar sinopse");
-        save.type = "submit";
-        label.appendChild(textarea);
-        form.append(label, save);
-        form.addEventListener("submit", async (event) => {
-          event.preventDefault();
-          save.disabled = true;
-          try {
-            const saved = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse", { method: "POST", body: JSON.stringify({ texto: textarea.value }) });
-            renderSynopsisText(saved, panel);
-            panel.dataset.loaded = "true";
-            showToast("Sinopse salva.");
-          } catch (error) { showToast(error.message, "error"); save.disabled = false; }
+        const addButton = element("button", "synopsis-retry", "Adicionar sinopse manualmente");
+        addButton.type = "button";
+        addButton.addEventListener("click", () => {
+          const form = element("form", "manual-synopsis-form");
+          const label = element("label", "manual-synopsis-label", "Sinopse traduzida");
+          const textarea = element("textarea", "manual-synopsis-input");
+          textarea.rows = 5;
+          textarea.required = true;
+          textarea.minLength = 30;
+          textarea.placeholder = "Cole aqui a sinopse em português…";
+          const save = element("button", "synopsis-retry", "Salvar sinopse");
+          save.type = "submit";
+          label.appendChild(textarea);
+          form.append(label, save);
+          form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            save.disabled = true;
+            try {
+              const saved = await requestJson("/api/animes/" + encodeURIComponent(anime.mal_id) + "/sinopse", { method: "POST", body: JSON.stringify({ texto: textarea.value }) });
+              renderSynopsisText(saved, panel);
+              panel.dataset.loaded = "true";
+              showToast("Sinopse salva.");
+            } catch (error) { showToast(error.message, "error"); save.disabled = false; }
+          });
+          addButton.remove();
+          panel.appendChild(form);
         });
-        panel.appendChild(form);
+        panel.appendChild(addButton);
       } else {
         renderSynopsisText(data, panel);
         panel.dataset.loaded = "true";
